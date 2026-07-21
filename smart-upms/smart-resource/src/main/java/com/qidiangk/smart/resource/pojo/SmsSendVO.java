@@ -1,9 +1,9 @@
 package com.qidiangk.smart.resource.pojo;
 
+import com.qidiangk.smart.common.validated.Mobile;
 import io.swagger.v3.oas.annotations.media.Schema;
 import jakarta.validation.constraints.NotBlank;
 import lombok.Data;
-import com.qidiangk.smart.common.validated.Mobile;
 
 import java.io.Serializable;
 import java.util.Map;

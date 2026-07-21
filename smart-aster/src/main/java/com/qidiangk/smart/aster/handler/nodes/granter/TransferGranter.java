@@ -2,6 +2,8 @@ package com.qidiangk.smart.aster.handler.nodes.granter;
 
 import cn.hutool.core.io.FileUtil;
 import cn.hutool.core.util.StrUtil;
+import com.qidiangk.smart.aster.constants.CallMessageTypeEnum;
+import com.qidiangk.smart.aster.service.IProcessService;
 import jakarta.validation.constraints.NotNull;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
@@ -11,7 +13,6 @@ import top.jpower.core.asterisk.properties.AsteriskProperties;
 import top.jpower.core.asterisk.utils.AgiContext;
 import top.jpower.core.util.support.JpowerSpelExpressionParser;
 import top.jpower.core.util.utils.Fc;
-import com.qidiangk.smart.aster.constants.CallRouteProcessEnum;
 import com.qidiangk.smart.aster.constants.VariableNameEnum;
 import com.qidiangk.smart.aster.handler.nodes.NodeContext;
 import com.qidiangk.smart.aster.handler.nodes.NodeGranter;
@@ -32,17 +33,16 @@ public class TransferGranter implements NodeGranter<UserIntent.Node.TransferNode
 
     public static final String GRANT_TYPE = "transfer";
 
-    private final AsteriskProperties asteriskProperties;
     private final SpelExpressionParser parser = new JpowerSpelExpressionParser();
+
+    private final AsteriskProperties asteriskProperties;
+    private final IProcessService processService;
 
     /**
      * QueueWithdrawCaller: 将呼叫者从队列中撤回至拨号计划。 <a href="https://docs.asterisk.org/Asterisk_22_Documentation/API_Documentation/AMI_Actions/QueueWithdrawCaller/">文档</a>
      */
     @Override
     public @NotNull NodeResult grant(NodeContext nodeContext, Object lastResult, UserIntent.Node.TransferNode node) {
-        // 1=呼入 2=呼出
-        Integer type = Fc.toInt(nodeContext.getSupport().getCallType(), CallRouteProcessEnum.INTEND.getValue());
-
         if (Fc.isNotBlank(node.getStartAnswer())){
             nodeContext.getSupport().streamFile(node.getStartAnswer(), false);
         }
@@ -75,11 +75,17 @@ public class TransferGranter implements NodeGranter<UserIntent.Node.TransferNode
             // 将录音文件保存到通道中，监听会保存到数据库
             nodeContext.getSupport().setVariable(VariableNameEnum.TRANSFER_FILE.getName(), transferFile);
 
+            // 保存会话记录
+            processService.realtimeMessage(nodeContext.getSupport().getUniqueId(), "转接人工：成功", transferFile, CallMessageTypeEnum.TRANSFER);
+
             return NodeResult.builder()
                     .result(Fc.isBlank(node.getThrough().getResult()) ? null : resultIfNull(parser.parseExpression(node.getThrough().getResult()).getValue(nodeContext.getContext())))
                     .nextId(node.getThrough().getNextNode())
                     .build();
         } else {
+            // 保存会话记录
+            processService.realtimeMessage(nodeContext.getSupport().getUniqueId(), "转接人工：失败", null, CallMessageTypeEnum.TRANSFER);
+
             // 转接失败，比如没人接，就删除录音文件
             FileUtil.del(transferFile);
             return NodeResult.builder()

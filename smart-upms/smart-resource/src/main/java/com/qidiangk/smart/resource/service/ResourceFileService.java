@@ -1,11 +1,11 @@
 package com.qidiangk.smart.resource.service;
 
 
-import top.jpower.core.dbs.service.BaseService;
-import top.jpower.core.util.rsp.Pg;
 import com.qidiangk.smart.resource.dbs.entity.ResourceFile;
 import com.qidiangk.smart.resource.dbs.entity.ResourceFileGroupDO;
 import com.qidiangk.smart.resource.pojo.MoveBO;
+import top.jpower.core.dbs.service.BaseService;
+import top.jpower.core.util.rsp.Pg;
 
 import java.util.List;
 import java.util.Map;

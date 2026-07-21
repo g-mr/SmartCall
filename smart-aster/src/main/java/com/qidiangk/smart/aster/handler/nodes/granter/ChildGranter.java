@@ -2,6 +2,7 @@ package com.qidiangk.smart.aster.handler.nodes.granter;
 
 import cn.hutool.core.map.MapBuilder;
 import com.qidiangk.smart.aster.handler.nodes.*;
+import com.qidiangk.smart.aster.service.IProcessService;
 import jakarta.validation.constraints.NotNull;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -12,7 +13,6 @@ import top.jpower.core.util.support.JpowerSpelExpressionParser;
 import top.jpower.core.util.utils.Fc;
 import com.qidiangk.smart.aster.handler.nodes.*;
 import com.qidiangk.smart.aster.pojo.UserIntent;
-import com.qidiangk.smart.aster.service.ICallRouteService;
 
 import java.util.List;
 import java.util.Map;
@@ -33,7 +33,7 @@ public class ChildGranter implements NodeGranter<UserIntent.Node.ChildNodes> {
     private final SpelExpressionParser parser = new JpowerSpelExpressionParser();
 
     @Autowired
-    private ICallRouteService callRouteService;
+    private IProcessService processService;
 
     @Lazy
     @Autowired
@@ -42,7 +42,7 @@ public class ChildGranter implements NodeGranter<UserIntent.Node.ChildNodes> {
     @Override
     public @NotNull NodeResult grant(NodeContext nodeContext, Object lastResult, UserIntent.Node.ChildNodes node) {
 
-        List<? extends UserIntent.Node> list = callRouteService.findCompleteFlow(node.getIntentId());
+        List<? extends UserIntent.Node> list = processService.findCompleteFlow(node.getIntentId());
         if (Fc.isNotEmpty(list)){
             Map<String, Object> context = MapBuilder.<String, Object>create()
                     .put(IVR_LAST_RESULT, lastResult)

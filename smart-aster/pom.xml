@@ -5,7 +5,7 @@
     <parent>
         <artifactId>smart-call</artifactId>
         <groupId>com.qidiangk.smart</groupId>
-        <version>1.0.1</version>
+        <version>1.0.2</version>
     </parent>
 
     <modelVersion>4.0.0</modelVersion>
@@ -157,6 +157,12 @@
         <dependency>
             <groupId>com.qidiangk.smart</groupId>
             <artifactId>smart-system-api</artifactId>
+            <version>${project.version}</version>
+        </dependency>
+
+        <dependency>
+            <groupId>com.qidiangk.smart</groupId>
+            <artifactId>smart-resource-api</artifactId>
             <version>${project.version}</version>
         </dependency>
 

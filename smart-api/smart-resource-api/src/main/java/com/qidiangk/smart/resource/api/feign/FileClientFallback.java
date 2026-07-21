@@ -1,10 +1,10 @@
 package com.qidiangk.smart.resource.api.feign;
 
+import com.qidiangk.smart.resource.api.dto.FileDTO;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.cloud.openfeign.FallbackFactory;
 import org.springframework.stereotype.Component;
 import top.jpower.core.util.rsp.R;
-import com.qidiangk.smart.resource.api.dto.FileDTO;
 
 import java.io.File;
 
@@ -21,6 +21,11 @@ public class FileClientFallback implements FallbackFactory<FileClient> {
 
             @Override
             public R<Long> uploadFile(File file, String storageType) {
+                return R.fail("上传服务器失败");
+            }
+
+            @Override
+            public R<Long> uploadFile(File file) {
                 return R.fail("上传服务器失败");
             }
 

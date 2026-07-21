@@ -2,6 +2,10 @@ package com.qidiangk.smart.resource.controller;
 
 import cn.hutool.core.util.IdUtil;
 import com.github.xiaoymin.knife4j.annotations.Ignore;
+import com.qidiangk.smart.common.validated.group.Validation;
+import com.qidiangk.smart.resource.dbs.entity.ResourceOss;
+import com.qidiangk.smart.resource.service.ResourceOssService;
+import com.qidiangk.smart.resource.service.file.FileOperateBuilder;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.Parameter;
 import io.swagger.v3.oas.annotations.Parameters;
@@ -12,7 +16,6 @@ import jakarta.validation.constraints.NotBlank;
 import lombok.RequiredArgsConstructor;
 import org.springframework.validation.annotation.Validated;
 import org.springframework.web.bind.annotation.*;
-import com.qidiangk.smart.common.validated.group.Validation;
 import top.jpower.core.auth.annotation.Function;
 import top.jpower.core.auth.annotation.Menu;
 import top.jpower.core.boot.controller.BaseController;
@@ -22,15 +25,12 @@ import top.jpower.core.exception.throwable.JpowerAssert;
 import top.jpower.core.util.rsp.Pg;
 import top.jpower.core.util.rsp.R;
 import top.jpower.core.util.utils.Fc;
-import com.qidiangk.smart.resource.dbs.entity.ResourceOss;
-import com.qidiangk.smart.resource.service.ResourceOssService;
-import com.qidiangk.smart.resource.service.file.FileOperateBuilder;
 
 import java.util.List;
 import java.util.Map;
 
-import static org.springframework.http.MediaType.APPLICATION_JSON_VALUE;
 import static com.qidiangk.smart.common.constants.ServiceCodeConstants.NOT_FOUND_OSS;
+import static org.springframework.http.MediaType.APPLICATION_JSON_VALUE;
 
 /**
  * OSS配置管理
@@ -69,6 +69,15 @@ public class OssController extends BaseController {
         resourceOss.setCode(IdUtil.nanoId(6));
 		ossService.save(resourceOss);
         return R.data(resourceOss.getId());
+    }
+
+    @Function(value = "默认",menus = {
+            @Menu(client = "admin",menuCode = "OSS",code = "OSS_DEFAULT", type = Menu.TYPE.BTN)
+    })
+    @Operation(summary = "默认")
+    @PostMapping(value = "default/{id}", produces = APPLICATION_JSON_VALUE)
+    public R<Void> setDefault(@PathVariable("id") Long id){
+        return R.status(ossService.setDefault(id));
     }
 
     @Function(value = "更新",menus = {

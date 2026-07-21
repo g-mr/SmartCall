@@ -1,6 +1,10 @@
 package com.qidiangk.smart.resource.dbs.dao;
 
 import com.mybatisflex.core.util.UpdateEntity;
+import com.qidiangk.smart.resource.dbs.dao.mapper.ResourceFileMapper;
+import com.qidiangk.smart.resource.dbs.entity.ResourceFile;
+import com.qidiangk.smart.resource.dbs.entity.ResourceOss;
+import com.qidiangk.smart.resource.pojo.MoveBO;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Repository;
 import top.jpower.core.dbs.dbs.dao.JpowerServiceImpl;
@@ -10,10 +14,6 @@ import top.jpower.core.util.rsp.Pg;
 import top.jpower.core.util.utils.Fc;
 import top.jpower.core.util.utils.GuavaCache;
 import top.jpower.core.util.utils.MapUtil;
-import com.qidiangk.smart.resource.dbs.dao.mapper.ResourceFileMapper;
-import com.qidiangk.smart.resource.dbs.entity.ResourceFile;
-import com.qidiangk.smart.resource.dbs.entity.ResourceOss;
-import com.qidiangk.smart.resource.pojo.MoveBO;
 
 import java.util.HashMap;
 import java.util.Map;

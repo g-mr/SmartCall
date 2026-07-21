@@ -4,12 +4,12 @@ import com.mybatisflex.annotation.Id;
 import com.mybatisflex.annotation.KeyType;
 import com.mybatisflex.annotation.Table;
 import com.mybatisflex.core.keygen.KeyGenerators;
+import com.qidiangk.smart.common.validated.group.Validation;
 import io.swagger.v3.oas.annotations.media.Schema;
 import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.NotNull;
 import lombok.Data;
 import lombok.EqualsAndHashCode;
-import com.qidiangk.smart.common.validated.group.Validation;
 import top.jpower.core.dbs.dbs.entity.base.BaseEntity;
 import top.jpower.core.dbs.dictbind.annotation.Dict;
 
@@ -39,6 +39,12 @@ public class ResourceOss extends BaseEntity {
 
     @Schema(description = "编码")
     private String code;
+
+    @Schema(description = "是否内置数据")
+    private Boolean isSystem;
+
+    @Schema(description = "是否默认配置")
+    private Boolean isDefault;
 
     @Schema(description = "accessKey")
     private String accessKey;

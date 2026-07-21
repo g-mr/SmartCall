@@ -2,28 +2,25 @@ package com.qidiangk.smart.resource.service.file.storage;
 
 import cn.hutool.core.io.FileTypeUtil;
 import cn.hutool.core.util.IdUtil;
+import com.qidiangk.smart.common.constants.DefaultValConstants;
+import com.qidiangk.smart.common.enums.OssCategoryEnum;
+import com.qidiangk.smart.resource.dbs.dao.ResourceFileDao;
+import com.qidiangk.smart.resource.dbs.entity.ResourceFile;
+import com.qidiangk.smart.resource.dbs.entity.ResourceOss;
+import com.qidiangk.smart.resource.service.file.FileOperate;
 import lombok.RequiredArgsConstructor;
 import org.apache.commons.lang3.StringUtils;
-import org.springframework.stereotype.Component;
-import com.qidiangk.smart.common.constants.DefaultValConstants;
-import com.qidiangk.smart.common.enums.FileStorageTypeEnum;
 import top.jpower.core.exception.enums.JpowerError;
 import top.jpower.core.exception.throwable.JpowerAssert;
 import top.jpower.core.util.constants.StringPool;
 import top.jpower.core.util.utils.*;
-import com.qidiangk.smart.resource.dbs.entity.ResourceFile;
-import com.qidiangk.smart.resource.service.ResourceFileService;
-import com.qidiangk.smart.resource.service.file.FileOperate;
-import com.qidiangk.smart.resource.service.file.properties.FileProperties;
 
 import java.io.File;
 import java.io.IOException;
 import java.util.Optional;
 
-import static com.qidiangk.smart.common.constants.ServiceCodeConstants.FILE_NOT_EXIST;
-import static com.qidiangk.smart.common.constants.ServiceCodeConstants.FILE_PATH_NOT_EXIST;
-import static com.qidiangk.smart.common.constants.ServiceCodeConstants.FILE_SAVE_PATH_NOT_CONFIG;
-import static com.qidiangk.smart.resource.service.file.storage.ServerFileOperate.STORAGE_TYPE;
+import static com.qidiangk.smart.common.constants.ServiceCodeConstants.*;
+
 
 /**
  * 服务器文件操作实现
@@ -34,24 +31,22 @@ import static com.qidiangk.smart.resource.service.file.storage.ServerFileOperate
  * @author mr.g
  * @since 2020-07-28
  */
-@Component(STORAGE_TYPE)
 @RequiredArgsConstructor
 public class ServerFileOperate implements FileOperate {
 
-	public static final String STORAGE_TYPE = "SERVER";
-	private final FileProperties fileProperties;
-	private final ResourceFileService coreFileService;
+	private final ResourceOss resourceOss;
+	private final ResourceFileDao resourceFileDao;
 
 	@Override
 	public ResourceFile upload(byte[] bytes, String name, Long size, Long groupId) {
-		JpowerAssert.notEmpty(fileProperties.getServer().getPath(), JpowerError.Unknown,FILE_SAVE_PATH_NOT_CONFIG);
+		JpowerAssert.notEmpty(resourceOss.getBucketName(), JpowerError.Unknown,FILE_SAVE_PATH_NOT_CONFIG);
 
-		File saveFile = FileUtil.saveFile(bytes, IdUtil.objectId(), fileProperties.getServer().getPath());
+		File saveFile = FileUtil.saveFile(bytes, IdUtil.objectId(), resourceOss.getBucketName());
 
 		ResourceFile coreFile = new ResourceFile();
 		coreFile.setPath(saveFile.getAbsolutePath());
 		coreFile.setName(name);
-		coreFile.setStorageType(FileStorageTypeEnum.SERVER.getValue());
+		coreFile.setStorageType(OssCategoryEnum.SERVER.name());
 		coreFile.setFileType(FileTypeUtil.getType(saveFile));
 		coreFile.setFileSize(size);
 		coreFile.setId(Fc.randomSnowFlakeId());
@@ -59,7 +54,7 @@ public class ServerFileOperate implements FileOperate {
 		coreFile.setGroupId(groupId);
 
 		try {
-			if (!coreFileService.add(coreFile)){
+			if (!resourceFileDao.save(coreFile)){
 				FileUtil.deleteFile(saveFile);
 				return null;
 			}
@@ -116,7 +111,7 @@ public class ServerFileOperate implements FileOperate {
 	 */
 	@Override
 	public String getUrl(ResourceFile coreFile) {
-		String domain = StringUtil.removeAllSuffix(fileProperties.getServer().getDomain(), StringPool.SLASH);
+		String domain = StringUtil.removeAllSuffix(resourceOss.getExternalAddress(), StringPool.SLASH);
 		File file = new File(coreFile.getPath());
 		return StringUtil.concat(domain, StringPool.SLASH, Optional.ofNullable(file.getParentFile()).map(File::getName).orElse(StringPool.EMPTY), StringPool.SLASH, file.getName());
 	}

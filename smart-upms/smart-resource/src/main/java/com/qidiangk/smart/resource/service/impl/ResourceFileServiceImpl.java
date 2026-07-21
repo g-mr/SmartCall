@@ -1,12 +1,6 @@
 package com.qidiangk.smart.resource.service.impl;
 
-import lombok.RequiredArgsConstructor;
-import org.springframework.stereotype.Service;
 import com.qidiangk.smart.common.constants.CacheNames;
-import top.jpower.core.dbs.service.impl.BaseServiceImpl;
-import top.jpower.core.redis.cache.CacheUtil;
-import top.jpower.core.util.rsp.Pg;
-import top.jpower.core.util.utils.Fc;
 import com.qidiangk.smart.resource.dbs.dao.ResourceFileDao;
 import com.qidiangk.smart.resource.dbs.dao.ResourceFileGroupDao;
 import com.qidiangk.smart.resource.dbs.dao.mapper.ResourceFileMapper;
@@ -14,6 +8,12 @@ import com.qidiangk.smart.resource.dbs.entity.ResourceFile;
 import com.qidiangk.smart.resource.dbs.entity.ResourceFileGroupDO;
 import com.qidiangk.smart.resource.pojo.MoveBO;
 import com.qidiangk.smart.resource.service.ResourceFileService;
+import lombok.RequiredArgsConstructor;
+import org.springframework.stereotype.Service;
+import top.jpower.core.dbs.service.impl.BaseServiceImpl;
+import top.jpower.core.redis.cache.CacheUtil;
+import top.jpower.core.util.rsp.Pg;
+import top.jpower.core.util.utils.Fc;
 
 import java.util.List;
 import java.util.Map;

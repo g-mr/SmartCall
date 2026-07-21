@@ -5,12 +5,12 @@ import cn.hutool.core.io.FileUtil;
 import cn.hutool.core.util.StrUtil;
 import cn.hutool.extra.spring.SpringUtil;
 import com.fasterxml.jackson.databind.ObjectMapper;
+import com.qidiangk.smart.aster.constants.CallMessageTypeEnum;
 import com.qidiangk.smart.aster.dbs.dao.asterisk.EndpointsDao;
 import com.qidiangk.smart.aster.dbs.entity.asterisk.EndpointsDO;
 import com.qidiangk.smart.aster.pojo.UserIntent;
 import com.qidiangk.smart.aster.pojo.dto.ActionDTO;
-import com.qidiangk.smart.aster.service.ExteriorService;
-import com.qidiangk.smart.aster.service.ICallRouteService;
+import com.qidiangk.smart.aster.service.IProcessService;
 import lombok.extern.slf4j.Slf4j;
 import org.asteriskjava.fastagi.AgiChannel;
 import org.asteriskjava.fastagi.AgiRequest;
@@ -35,13 +35,13 @@ import static com.qidiangk.smart.aster.constants.VariableNameEnum.ROUTE_ID;
 @Slf4j
 public class AgiSupportImpl extends AgiSupport {
 
-    private final ExteriorService exteriorService;
+    private final IProcessService processService;
     private final EndpointsDao endpointsDao;
     private UserIntent.Node.StartNode startNode;
 
     public AgiSupportImpl(AgiChannel channel, AgiRequest request, Thread thread) {
         super(channel, request, thread);
-        exteriorService = SpringUtil.getBean(ExteriorService.class);
+        processService = SpringUtil.getBean(IProcessService.class);
         endpointsDao = SpringUtil.getBean(EndpointsDao.class);
     }
 
@@ -52,7 +52,7 @@ public class AgiSupportImpl extends AgiSupport {
 
         String routeId = super.getVariable(ROUTE_ID.getName());
         if (Fc.isNotBlank(routeId)){
-            List<? extends UserIntent.Node> flowObj = SpringUtil.getBean(ICallRouteService.class).findCompleteFlow(Fc.toLong(routeId));
+            List<? extends UserIntent.Node> flowObj = SpringUtil.getBean(IProcessService.class).findCompleteFlow(Fc.toLong(routeId));
             if (Fc.isNotEmpty(flowObj)) {
                 Optional<UserIntent.Node.StartNode> startNodeOptional = flowObj.stream()
                         .filter(node -> node instanceof UserIntent.Node.StartNode)
@@ -69,17 +69,24 @@ public class AgiSupportImpl extends AgiSupport {
 
     @Override
     protected void realtimeData(Boolean isBot, String filePath, String content) {
+
+        CallMessageTypeEnum typeEnum = CallMessageTypeEnum.of(isBot);
+
         // 传递实时会话
         try {
-            exteriorService.sendAction(ActionDTO.builder()
-                    .type(isBot?1:0)
+            processService.sendAction(ActionDTO.builder()
+                    .type(typeEnum.toValue())
                     .callId(getUniqueId())
                     .content(content)
                     .recordBase64(Fc.isBlank(filePath) ? null : Base64.encode(FileUtil.readBytes(filePath)))
                     .build());
-        } catch (Exception e){
+        } catch (Exception e) {
             log.error("实时会话传递失败===>>{}", e.getMessage());
         }
+
+        // 保存实时会话
+        processService.realtimeMessage(getUniqueId(), content, filePath, typeEnum);
+
     }
 
     /**
