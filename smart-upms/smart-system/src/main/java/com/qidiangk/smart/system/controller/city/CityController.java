@@ -40,7 +40,8 @@ public class CityController extends BaseController {
     private final CoreCityService coreCityService;
 
     @Function(value = "列表",menus = {
-            @Menu(client = "admin",menuCode = "SYSTEM_CITY",code = "CITY_LIST",type = Menu.TYPE.INTERFACE)
+            @Menu(client = "admin",menuCode = "SYSTEM_CITY",code = "CITY_LIST",type = Menu.TYPE.INTERFACE),
+            @Menu(name="城市列表", client = "admin",menuCode = "CALL_LINE",code = "CALL_LINE_CITY_LIST",type = Menu.TYPE.INTERFACE)
     })
     @Operation(summary = "懒加载树形菜单")
     @GetMapping(value = "/lazyTree", produces=APPLICATION_JSON_VALUE)

@@ -1,7 +1,7 @@
 package com.qidiangk.smart.resource.service;
 
-import top.jpower.core.dbs.service.BaseService;
 import com.qidiangk.smart.resource.dbs.entity.ResourceSms;
+import top.jpower.core.dbs.service.BaseService;
 
 /**
  * 短信配置服务接口

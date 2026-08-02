@@ -2,24 +2,22 @@ package com.qidiangk.smart.resource.service.file.storage;
 
 import cn.hutool.core.io.FileTypeUtil;
 import cn.hutool.core.io.IoUtil;
-import lombok.RequiredArgsConstructor;
-import org.springframework.stereotype.Component;
 import com.qidiangk.smart.common.constants.DefaultValConstants;
-import com.qidiangk.smart.common.enums.FileStorageTypeEnum;
+import com.qidiangk.smart.common.enums.OssCategoryEnum;
+import com.qidiangk.smart.resource.dbs.dao.ResourceFileDao;
+import com.qidiangk.smart.resource.dbs.entity.ResourceFile;
+import com.qidiangk.smart.resource.dbs.entity.ResourceOss;
+import com.qidiangk.smart.resource.service.file.FileOperate;
+import com.qidiangk.smart.resource.utils.FileDfsUtil;
+import lombok.RequiredArgsConstructor;
 import top.jpower.core.exception.enums.JpowerError;
 import top.jpower.core.exception.throwable.JpowerAssert;
 import top.jpower.core.util.constants.StringPool;
 import top.jpower.core.util.utils.*;
-import com.qidiangk.smart.resource.dbs.entity.ResourceFile;
-import com.qidiangk.smart.resource.service.ResourceFileService;
-import com.qidiangk.smart.resource.service.file.FileOperate;
-import com.qidiangk.smart.resource.service.file.properties.FileProperties;
-import com.qidiangk.smart.resource.utils.FileDfsUtil;
-
 import java.io.IOException;
 
 import static com.qidiangk.smart.common.constants.ServiceCodeConstants.FILE_NOT_EXIST;
-import static com.qidiangk.smart.resource.service.file.storage.FastDfsFileOperate.STORAGE_TYPE;
+
 
 /**
  * FastDFS文件操作实现
@@ -30,18 +28,15 @@ import static com.qidiangk.smart.resource.service.file.storage.FastDfsFileOperat
  * @author mr.g
  * @since 2020-07-28
  */
-@Component(STORAGE_TYPE)
 @RequiredArgsConstructor
 public class FastDfsFileOperate implements FileOperate {
 
-	public static final String STORAGE_TYPE = "FASTDFS";
-	private final FileProperties fileProperties;
-	private final ResourceFileService coreFileService;
+	private final ResourceOss resourceOss;
+	private final ResourceFileDao resourceFileDao;
 
 
 	@Override
 	public ResourceFile upload(byte[] bytes, String name, Long size, Long groupId) {
-
 		String type = FileTypeUtil.getType(IoUtil.toStream(bytes), name);
 
 		String dfsPath = FileDfsUtil.upload(bytes, size, type);
@@ -50,13 +45,13 @@ public class FastDfsFileOperate implements FileOperate {
 		file.setFileSize(size);
 		file.setId(Fc.randomSnowFlakeId());
 		file.setMark(DesUtil.encrypt(Fc.toStr(file.getId()), DefaultValConstants.FILE_DES_KEY));
-		file.setStorageType(FileStorageTypeEnum.FASTDFS.getValue());
+		file.setStorageType(OssCategoryEnum.FASTDFS.name());
 		file.setPath(dfsPath);
 		file.setName(name);
 		file.setGroupId(groupId);
 
 		try {
-			if (!coreFileService.add(file)){
+			if (!resourceFileDao.save(file)){
 				FileDfsUtil.deleteFile(dfsPath);
 				return null;
 			}
@@ -97,7 +92,7 @@ public class FastDfsFileOperate implements FileOperate {
 	 */
 	@Override
 	public String getUrl(ResourceFile coreFile) {
-		String domain = StringUtil.removeAllSuffix(fileProperties.getFastDfs().getDomain(), StringPool.SLASH);
+		String domain = StringUtil.removeAllSuffix(resourceOss.getExternalAddress(), StringPool.SLASH);
 		return domain+coreFile.getPath();
 	}
 }

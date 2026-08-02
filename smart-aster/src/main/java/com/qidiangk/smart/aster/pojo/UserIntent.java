@@ -217,11 +217,41 @@ public class UserIntent implements Serializable {
 
         @Data
         public static class AnswerNode extends Node {
+
+            @NotBlank(message = "询问语 不可为空")
             @Schema(description = "询问语 SPEL表达式")
             @SpEL(message = "询问语 不是标准的SPEL表达式")
             private String jqrask;
+
             @Schema(description = "播放文件是否保存")
             private Boolean isSave = false;
+
+            @Schema(description = "静默提示")
+            private Boolean silencePrompt = false;
+            @Schema(description = "静默时长(秒)")
+            private Long silenceDuration;
+            @Schema(description = "静默提示语")
+            private String silenceSay;
+
+            @Schema(description = "不允许打断的话语")
+            private List<NoInterruptWord> noInterrupt;
+
+            @Data
+            public static class NoInterruptWord {
+
+                @NotNull(message = "ID")
+                @Schema(description = "词组ID")
+                private Long id;
+
+                @NotEmpty(message = "不允许打断的话语 不可为空")
+                @Schema(description = "不允许打断的话语")
+                private List<String> word;
+
+                @NotNull(message = "是否精确匹配 不可为空")
+                @Schema(description = "是否精确匹配")
+                private Boolean precise;
+            }
+
             @NotBlank(message = "下一流程 不可为空;如果没用下一流程请填end")
             @Schema(description = "下一流程CODE")
             private String nextNode;

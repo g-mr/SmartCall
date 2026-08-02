@@ -1,11 +1,11 @@
 package com.qidiangk.smart.resource.dbs.dao;
 
+import com.qidiangk.smart.resource.dbs.dao.mapper.ResourceFileGroupMapper;
+import com.qidiangk.smart.resource.dbs.entity.ResourceFileGroupDO;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Repository;
 import top.jpower.core.dbs.dbs.dao.JpowerServiceImpl;
 import top.jpower.core.dbs.support.Wrappers;
-import com.qidiangk.smart.resource.dbs.dao.mapper.ResourceFileGroupMapper;
-import com.qidiangk.smart.resource.dbs.entity.ResourceFileGroupDO;
 
 import java.util.List;
 import java.util.Map;

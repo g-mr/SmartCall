@@ -2,18 +2,16 @@ package com.qidiangk.smart.resource.service.file.storage;
 
 import cn.hutool.core.io.FileTypeUtil;
 import cn.hutool.core.io.IoUtil;
+import com.qidiangk.smart.common.constants.DefaultValConstants;
+import com.qidiangk.smart.common.enums.OssCategoryEnum;
+import com.qidiangk.smart.resource.dbs.dao.ResourceFileDao;
+import com.qidiangk.smart.resource.dbs.entity.ResourceFile;
+import com.qidiangk.smart.resource.service.file.FileOperate;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Component;
-import com.qidiangk.smart.common.constants.DefaultValConstants;
-import com.qidiangk.smart.common.enums.FileStorageTypeEnum;
 import top.jpower.core.util.utils.*;
-import com.qidiangk.smart.resource.dbs.entity.ResourceFile;
-import com.qidiangk.smart.resource.service.ResourceFileService;
-import com.qidiangk.smart.resource.service.file.FileOperate;
 
 import java.io.IOException;
-
-import static com.qidiangk.smart.resource.service.file.storage.DatabaseFileOperate.STORAGE_TYPE;
 
 /**
  * 数据库文件操作实现
@@ -24,12 +22,12 @@ import static com.qidiangk.smart.resource.service.file.storage.DatabaseFileOpera
  * @author mr.g
  * @since 2020-07-28
  */
-@Component(STORAGE_TYPE)
+@Component(DatabaseFileOperate.STORAGE_TYPE)
 @RequiredArgsConstructor
 public class DatabaseFileOperate implements FileOperate {
 
 	public static final String STORAGE_TYPE = "DATABASE";
-	private final ResourceFileService coreFileService;
+	private final ResourceFileDao coreFileDao;
 
 	@Override
 	public ResourceFile upload(byte[] bytes, String name, Long size, Long groupId) {
@@ -39,12 +37,12 @@ public class DatabaseFileOperate implements FileOperate {
 		coreFile.setFileSize(size);
 		coreFile.setId(Fc.randomSnowFlakeId());
 		coreFile.setMark(DesUtil.encrypt(Fc.toStr(coreFile.getId()), DefaultValConstants.FILE_DES_KEY));
-		coreFile.setStorageType(FileStorageTypeEnum.DATABASE.getValue());
+		coreFile.setStorageType(OssCategoryEnum.DATABASE.name());
 		coreFile.setContent(bytes);
 		coreFile.setName(name);
 		coreFile.setGroupId(groupId);
 
-		coreFileService.add(coreFile);
+        coreFileDao.save(coreFile);
 
 		return coreFile;
 	}
@@ -56,7 +54,7 @@ public class DatabaseFileOperate implements FileOperate {
 
 	@Override
 	public byte[] getByte(ResourceFile coreFile) {
-		return coreFileService.getContentById(coreFile.getId());
+		return coreFileDao.getContentById(coreFile.getId());
 	}
 
 	@Override

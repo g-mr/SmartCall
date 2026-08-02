@@ -9,9 +9,8 @@ import com.qidiangk.smart.aster.dbs.dao.asterisk.EndpointsDao;
 import com.qidiangk.smart.aster.dbs.entity.asterisk.EndpointsDO;
 import com.qidiangk.smart.aster.handler.service.AgiSupportImpl;
 import com.qidiangk.smart.aster.pojo.UserIntent;
-import com.qidiangk.smart.aster.service.ICallRouteService;
+import com.qidiangk.smart.aster.service.IProcessService;
 import com.qidiangk.smart.aster.service.IvrService;
-import com.qidiangk.smart.aster.service.asterisk.IQueueService;
 import lombok.RequiredArgsConstructor;
 import lombok.SneakyThrows;
 import lombok.extern.slf4j.Slf4j;
@@ -45,10 +44,9 @@ import static org.asteriskjava.live.QueueMemberState.DEVICE_NOT_INUSE;
 @RequiredArgsConstructor
 public class AgiHandler extends AgiAbstractScript {
 
-    private final ICallRouteService callRouteService;
+    private final IProcessService processService;
     private final IvrService ivrService;
     private final AsteriskProperties asteriskProperties;
-    private final IQueueService queueService;
     private final EndpointsDao endpointsDao;
     private final RedissonClient redissonClient;
     @Lazy
@@ -102,7 +100,7 @@ public class AgiHandler extends AgiAbstractScript {
                         // 坐席没有使用并且不是暂停的就代表能接电话
                         boolean is = DEVICE_NOT_INUSE.equals(asteriskQueueMember.getState()) && !asteriskQueueMember.isPaused();
                         if (is) {
-                            return !queueService.isPaused(asteriskQueue.getName(), asteriskQueueMember.getLocation());
+                            return !processService.isPaused(asteriskQueue.getName(), asteriskQueueMember.getLocation());
                         }
                         return false;
                     }).count()));
@@ -126,8 +124,8 @@ public class AgiHandler extends AgiAbstractScript {
                 // 接通电话
                 agiSupport.answer();
 
-                if (callRouteService.existsFlowById(routeId, callRouteProcessEnum)) {
-                    List<? extends UserIntent.Node> flowObj = callRouteService.findCompleteFlow(routeId);
+                if (processService.existsFlowById(routeId, callRouteProcessEnum)) {
+                    List<? extends UserIntent.Node> flowObj = processService.findCompleteFlow(routeId);
                     ivrService.executeNode(agiSupport, flowObj);
                 } else {
                     log.warn("[{}]未查找到流程，电话直接挂断.......", agiSupport.getPhone());

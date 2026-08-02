@@ -363,6 +363,14 @@ ivr:
       enable-inverse-text-normalization: false
       enable-emendation: true
       max-end-silence: 600
+  openai:
+    server-url: ws://127.0.0.1:9090
+    asr-option:
+      sample-rate: 8000
+      language: zh
+      task: transcribe
+      use-vad: false
+      vad-onset: 0.5
 
 retrofit:
   global-converter-factories:

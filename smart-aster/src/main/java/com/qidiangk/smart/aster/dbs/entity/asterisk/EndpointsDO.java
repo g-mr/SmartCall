@@ -6,14 +6,16 @@ import com.mybatisflex.annotation.Column;
 import com.mybatisflex.annotation.Id;
 import com.mybatisflex.annotation.KeyType;
 import com.mybatisflex.annotation.Table;
-import lombok.*;
-import top.jpower.core.dbs.dbs.entity.base.BaseEntity;
-import top.jpower.core.dbs.support.type.YesOrNoEnumTypeHandler;
+import com.mybatisflex.core.handler.JacksonTypeHandler;
 import com.qidiangk.smart.aster.constants.EndpointsDtmfModeEnum;
 import com.qidiangk.smart.aster.constants.EndpointsMediaEncryptionEnum;
 import com.qidiangk.smart.aster.constants.EndpointsTypeEnum;
+import lombok.*;
+import top.jpower.core.dbs.dbs.entity.base.BaseEntity;
+import top.jpower.core.dbs.support.type.YesOrNoEnumTypeHandler;
 
 import java.math.BigInteger;
+import java.util.List;
 
 import static com.qidiangk.smart.aster.constants.ConstantUtil.ASTERISK_DATASOURCE;
 
@@ -316,11 +318,11 @@ public class EndpointsDO extends BaseEntity {
      */
     private Integer subMinExpiry;
     /**
-     * 来自域名
+     * 主叫域
      */
     private String fromDomain;
     /**
-     * 来自用户
+     * 主叫号码
      */
     private String fromUser;
     /**
@@ -648,6 +650,12 @@ public class EndpointsDO extends BaseEntity {
      * 被叫号码前缀
      */
     private String prefix;
+
+    /**
+     * 线路归属地
+     */
+    @Column(typeHandler = JacksonTypeHandler.class)
+    private List<String> ownership;
 
     @Column(ignore = true, isLogicDelete = false)
     @JsonIgnore

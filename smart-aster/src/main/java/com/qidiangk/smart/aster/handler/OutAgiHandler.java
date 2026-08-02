@@ -3,6 +3,8 @@ package com.qidiangk.smart.aster.handler;
 import cn.hutool.core.date.DateUtil;
 import cn.hutool.core.io.FileUtil;
 import cn.hutool.core.util.StrUtil;
+import com.qidiangk.smart.aster.dbs.dao.asterisk.EndpointsDao;
+import com.qidiangk.smart.aster.service.IProcessService;
 import lombok.RequiredArgsConstructor;
 import lombok.SneakyThrows;
 import lombok.extern.slf4j.Slf4j;
@@ -17,8 +19,6 @@ import top.jpower.core.asterisk.utils.AgiContext;
 import top.jpower.core.util.utils.Fc;
 import com.qidiangk.smart.aster.constants.VariableNameEnum;
 import com.qidiangk.smart.aster.dbs.entity.asterisk.EndpointsDO;
-import com.qidiangk.smart.aster.service.CallService;
-import com.qidiangk.smart.aster.service.asterisk.IPjSipService;
 
 import java.io.File;
 
@@ -37,9 +37,9 @@ import static com.qidiangk.smart.aster.constants.VariableNameEnum.LINE_ID;
 public class OutAgiHandler extends AgiAbstractScript {
 
     private final AsteriskProperties asteriskProperties;
-    private final CallService callService;
-    private final IPjSipService pjSipService;
+    private final IProcessService processService;
     private final RedissonClient redissonClient;
+    private final EndpointsDao endpointsDao;
 
     @Override
     public void hangup(AgiSupport agiSupport) {
@@ -64,11 +64,11 @@ public class OutAgiHandler extends AgiAbstractScript {
 
         // 获取到线路ID
         String lineId = agiSupport.getVariable(LINE_ID.getName());
-        EndpointsDO endpointsDO = Fc.isBlank(lineId) ? getLine(agiSupport) : pjSipService.getById(lineId);
+        EndpointsDO endpointsDO = Fc.isBlank(lineId) ? getLine(agiSupport) : endpointsDao.getById(lineId);
         if (endpointsDO != null) {
 
             String phone = StrUtil.concat(true, endpointsDO.getPrefix(), agiSupport.getPhone());
-            if (callService.isPhoneZero(agiSupport.getPhone(), endpointsDO)) {
+            if (processService.isPhoneZero(agiSupport.getPhone(), endpointsDO)) {
                 phone = "0"+phone;
             }
 
@@ -94,12 +94,12 @@ public class OutAgiHandler extends AgiAbstractScript {
         String lineId = Fc.toStr(redissonClient.getMap(ONLINE_AGENT).get(attend));
         if (Fc.isBlank(lineId)) {
             log.info("未获取到当前坐席的选中线路=={}, {}", attend, lineId);
-            lineId = pjSipService.getLimit1Line();
+            lineId = processService.getLimit1Line();
             if (Fc.isBlank(lineId)) {
                 log.error("未创建线路，请先创建线路...{}", attend);
                 return null;
             }
         }
-        return pjSipService.getById(lineId);
+        return endpointsDao.getById(lineId);
     }
 }

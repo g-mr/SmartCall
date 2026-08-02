@@ -1,18 +1,17 @@
 package com.qidiangk.smart.resource.controller.api;
 
-import io.swagger.v3.oas.annotations.Hidden;
-import lombok.RequiredArgsConstructor;
-import org.springframework.http.MediaType;
-import org.springframework.web.bind.annotation.*;
-import com.qidiangk.smart.common.enums.FileStorageTypeEnum;
-import top.jpower.core.util.rsp.R;
-import top.jpower.core.util.utils.BeanUtil;
-import top.jpower.core.util.utils.FileUtil;
 import com.qidiangk.smart.resource.api.dto.FileDTO;
 import com.qidiangk.smart.resource.api.feign.FileClient;
 import com.qidiangk.smart.resource.dbs.entity.ResourceFile;
 import com.qidiangk.smart.resource.service.ResourceFileService;
 import com.qidiangk.smart.resource.service.file.FileOperateBuilder;
+import io.swagger.v3.oas.annotations.Hidden;
+import lombok.RequiredArgsConstructor;
+import org.springframework.http.MediaType;
+import org.springframework.web.bind.annotation.*;
+import top.jpower.core.util.rsp.R;
+import top.jpower.core.util.utils.BeanUtil;
+import top.jpower.core.util.utils.FileUtil;
 
 import java.io.File;
 
@@ -36,10 +35,19 @@ public class FileClientController implements FileClient {
     private final ResourceFileService coreFileService;
 
     @Override
-    @PostMapping(value = "/uploadFile",consumes = MediaType.MULTIPART_FORM_DATA_VALUE,produces =  MediaType.APPLICATION_PROBLEM_JSON_VALUE)
+    @PostMapping(value = "/uploadFileByStorage",consumes = MediaType.MULTIPART_FORM_DATA_VALUE,produces =  MediaType.APPLICATION_PROBLEM_JSON_VALUE)
     public R<Long> uploadFile(@RequestParam("file") File file,@RequestParam("storageType") String storageType){
         ResourceFile coreFile = operateBuilder
                 .getBuilder(storageType)
+                .upload(FileUtil.readBytes(file), file.getName(), file.length(), null);
+        return R.data(coreFile.getId());
+    }
+
+    @Override
+    @PostMapping(value = "/uploadFile",consumes = MediaType.MULTIPART_FORM_DATA_VALUE,produces =  MediaType.APPLICATION_PROBLEM_JSON_VALUE)
+    public R<Long> uploadFile(@RequestParam("file") File file){
+        ResourceFile coreFile = operateBuilder
+                .getBuilder(null)
                 .upload(FileUtil.readBytes(file), file.getName(), file.length(), null);
         return R.data(coreFile.getId());
     }
@@ -50,7 +58,7 @@ public class FileClientController implements FileClient {
 
         ResourceFile coreFile = coreFileService.getById(id);
         return R.data(operateBuilder
-                .getBuilder(FileStorageTypeEnum.SERVER.getValue())
+                .getBuilder(coreFile.getStorageType())
                 .getUrl(coreFile));
     }
 

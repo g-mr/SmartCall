@@ -15,6 +15,7 @@ import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicReference;
 import java.util.function.Consumer;
+import java.util.function.Function;
 
 @Slf4j
 public class AliHttpAsrClient extends AliToken implements AsrClient {
@@ -26,7 +27,7 @@ public class AliHttpAsrClient extends AliToken implements AsrClient {
     @Override
     public AsrResult process(PipedInputStream pipedInput) {
         Thread main = Thread.currentThread();
-        AtomicReference<Consumer<String>> dataReference = new AtomicReference<>(null);
+        AtomicReference<Function<String, Boolean>> dataReference = new AtomicReference<>(null);
 
         CompletableFuture<String> future = CompletableFuture.supplyAsync(() -> {
             String url = "https://nls-gateway-cn-shanghai.aliyuncs.com/stream/v1/asr";
@@ -56,7 +57,7 @@ public class AliHttpAsrClient extends AliToken implements AsrClient {
             log.info("识别结果={}", result);
             String str = JSONPath.read(result, "result").toString();
             if (dataReference.get() != null){
-                dataReference.get().accept(str);
+                dataReference.get().apply(str);
             }
             return str;
         });

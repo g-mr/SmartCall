@@ -86,4 +86,7 @@ public class PhoneListVO implements Serializable {
     @Schema(description = "录音文件")
     private String path;
 
+    @Schema(description = "CDR ID")
+    private String cdrId;
+
 }

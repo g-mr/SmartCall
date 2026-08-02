@@ -1,6 +1,16 @@
 package com.qidiangk.smart.resource.controller;
 
 import com.github.xiaoymin.knife4j.annotations.Ignore;
+import com.qidiangk.smart.common.constants.CacheNames;
+import com.qidiangk.smart.common.constants.DefaultValConstants;
+import com.qidiangk.smart.common.validated.group.Validation;
+import com.qidiangk.smart.resource.dbs.entity.ResourceFile;
+import com.qidiangk.smart.resource.dbs.entity.ResourceFileGroupDO;
+import com.qidiangk.smart.resource.pojo.MoveBO;
+import com.qidiangk.smart.resource.service.ResourceFileService;
+import com.qidiangk.smart.resource.service.ResourceOssService;
+import com.qidiangk.smart.resource.service.file.FileOperateBuilder;
+import com.qidiangk.smart.system.api.dto.SelectDTO;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.Parameter;
 import io.swagger.v3.oas.annotations.Parameters;
@@ -15,9 +25,6 @@ import lombok.extern.slf4j.Slf4j;
 import org.springframework.validation.annotation.Validated;
 import org.springframework.web.bind.annotation.*;
 import org.springframework.web.multipart.MultipartFile;
-import com.qidiangk.smart.common.constants.CacheNames;
-import com.qidiangk.smart.common.constants.DefaultValConstants;
-import com.qidiangk.smart.common.validated.group.Validation;
 import top.jpower.core.auth.annotation.Function;
 import top.jpower.core.auth.annotation.Menu;
 import top.jpower.core.boot.controller.BaseController;
@@ -28,22 +35,14 @@ import top.jpower.core.util.rsp.Pg;
 import top.jpower.core.util.rsp.R;
 import top.jpower.core.util.utils.DesUtil;
 import top.jpower.core.util.utils.Fc;
-import com.qidiangk.smart.resource.dbs.entity.ResourceFile;
-import com.qidiangk.smart.resource.dbs.entity.ResourceFileGroupDO;
-import com.qidiangk.smart.resource.pojo.MoveBO;
-import com.qidiangk.smart.resource.service.ResourceFileService;
-import com.qidiangk.smart.resource.service.ResourceOssService;
-import com.qidiangk.smart.resource.service.file.FileOperateBuilder;
-import com.qidiangk.smart.system.api.cache.dict.DictCache;
-import com.qidiangk.smart.system.api.dto.SelectDTO;
 
 import java.io.IOException;
 import java.util.List;
 import java.util.Map;
 
-import static org.springframework.http.MediaType.APPLICATION_JSON_VALUE;
 import static com.qidiangk.smart.common.constants.ServiceCodeConstants.FILE_ID_NOT_LEGAL;
 import static com.qidiangk.smart.common.constants.ServiceCodeConstants.NOT_FOUND_FILE_INFO;
+import static org.springframework.http.MediaType.APPLICATION_JSON_VALUE;
 
 /**
  * 文件管理控制器
@@ -68,7 +67,7 @@ public class FileController extends BaseController {
     @Operation(summary = "上传文件")
     @PostMapping(value = "/upload", produces = APPLICATION_JSON_VALUE)
     public R<Long> upload(@Parameter(description = "文件", required = true) @NotNull(message = "文件不可为空") @RequestParam MultipartFile file,
-						  @Parameter(description = "存储类型 字典:FILE_STORAGE_TYPE", example = "SERVER") @RequestParam(required = false, defaultValue = "SERVER") String storageType,
+						  @Parameter(description = "存储位置", example = "SERVER") @RequestParam(required = false) String storageType,
 						  @Parameter(description = "文件分组ID") @RequestParam(required = false) Long groupId) throws IOException {
 		ResourceFile coreFile = operateBuilder.getBuilder(storageType).upload(file.getBytes(), file.getOriginalFilename(), file.getSize(), groupId);
 		CacheUtil.clear(CacheNames.FILE_KEY);
@@ -129,7 +128,7 @@ public class FileController extends BaseController {
 		@Parameter(name = "name", description = "文件名称", in = ParameterIn.QUERY),
 		@Parameter(name = "groupId_eq", description = "分组ID", in = ParameterIn.QUERY),
 		@Parameter(name = "groupId_null", description = "查询未分组文件，只要有这个参数不管有没有值都会生效", in = ParameterIn.QUERY),
-		@Parameter(name = "storageType_eq", description = "存储位置 字典FILE_STORAGE_TYPE", in = ParameterIn.QUERY),
+		@Parameter(name = "storageType_eq", description = "存储位置", in = ParameterIn.QUERY),
 		@Parameter(name = "fileType_eq", description = "文件类型", in = ParameterIn.QUERY),
 		@Parameter(name = "fileSize_gt", description = "文件大小最大值", in = ParameterIn.QUERY),
 		@Parameter(name = "fileSize_lt", description = "文件大小最小值", in = ParameterIn.QUERY),
@@ -178,9 +177,7 @@ public class FileController extends BaseController {
     @Operation(summary = "上传类型")
     @GetMapping(value = "/storageType",produces=APPLICATION_JSON_VALUE)
     public R<List<SelectDTO>> storageType(){
-        List<SelectDTO> list = DictCache.getDictByType("FILE_STORAGE_TYPE");
-        list.addAll(ossService.listCodeName());
-        return R.data(list);
+        return R.data(ossService.listCodeName());
     }
 
 	@Function(value = "移动文件",menus = {
