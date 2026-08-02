@@ -26,6 +26,7 @@ import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicReference;
 import java.util.function.Consumer;
+import java.util.function.Function;
 
 /**
  * 阿里实时ASR识别
@@ -189,7 +190,7 @@ public class AliAsrClient extends AliToken implements AsrClient {
 
         AtomicBoolean started = new AtomicBoolean(false);
         AtomicReference<Consumer<Long>> noDataReference = new AtomicReference<>(null);
-        AtomicReference<Consumer<String>> dataReference = new AtomicReference<>(null);
+        AtomicReference<Function<String, Boolean>> dataReference = new AtomicReference<>(null);
 
         CompletableFuture<String> future = CompletableFuture.supplyAsync(() -> {
             try {
@@ -223,7 +224,7 @@ public class AliAsrClient extends AliToken implements AsrClient {
                     if (MESSAGE.length() > 0){
                         if (dataReference.get() != null){
                             // 持续返回结果
-                            dataReference.get().accept(MESSAGE.toString());
+                            dataReference.get().apply(MESSAGE.toString());
                             MESSAGE.setLength(0);
                         } else {
                             // 检测到识别出来的结构立马停止识别

@@ -59,6 +59,10 @@ public enum CallHangStateEnum {
      * @return 枚举
      */
     public static CallHangStateEnum getByAsteriskCause(Integer cause) {
+        if (cause == null) {
+            // 特殊线路商不把这个送过来，这里统一判定为正常挂断
+            return CallHangStateEnum.NORMALLY;
+        }
         return switch (cause) {
             case 16, 31 -> CallHangStateEnum.NORMALLY;
             case 17, 18, 19, 21 -> CallHangStateEnum.UN_ANSWER;
@@ -73,6 +77,10 @@ public enum CallHangStateEnum {
      * @return
      */
     public static CallHangStateEnum getBySourceAsteriskCause(Integer cause) {
+        if (cause == null) {
+            // 特殊线路商不把这个送过来，这里统一判定为正常挂断
+            return CallHangStateEnum.NORMALLY;
+        }
         return switch (cause) {
             case 16, 31 -> CallHangStateEnum.NORMALLY;
             case 1, 3, 20, 28 -> CallHangStateEnum.EMPTY;
@@ -83,5 +91,4 @@ public enum CallHangStateEnum {
             default -> CallHangStateEnum.UNUSUAL;
         };
     }
-
 }

@@ -33,6 +33,7 @@ import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicReference;
 import java.util.function.Consumer;
+import java.util.function.Function;
 
 /**
  * Whisper 实时 ASR 识别客户端
@@ -172,7 +173,7 @@ public class OpenAIAsrClient implements AsrClient {
         // 这三个引用由 AgiSupport 在返回 AsrResult 后赋值，用于控制识别行为
         AtomicBoolean started = new AtomicBoolean(false);
         AtomicReference<Consumer<Long>> noDataReference = new AtomicReference<>(null);
-        AtomicReference<Consumer<String>> dataReference = new AtomicReference<>(null);
+        AtomicReference<Function<String, Boolean>> dataReference = new AtomicReference<>(null);
 
         CompletableFuture<String> future = CompletableFuture.supplyAsync(() -> {
             try {
@@ -239,7 +240,7 @@ public class OpenAIAsrClient implements AsrClient {
 
                         if (dataReference.get() != null) {
                             // ── 持续返回模式 ──
-                            dataReference.get().accept(currentText);
+                            dataReference.get().apply(currentText);
                             currentSession.resultMap.clear();
                         } else {
                             // ── 首次识别到结果即停止 ──

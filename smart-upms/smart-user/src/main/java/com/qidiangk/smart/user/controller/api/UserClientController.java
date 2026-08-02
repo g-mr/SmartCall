@@ -1,11 +1,5 @@
 package com.qidiangk.smart.user.controller.api;
 
-import io.swagger.v3.oas.annotations.Hidden;
-import io.swagger.v3.oas.annotations.Operation;
-import lombok.AllArgsConstructor;
-import org.springframework.web.bind.annotation.*;
-import top.jpower.core.util.rsp.R;
-import top.jpower.core.util.utils.BeanUtil;
 import com.qidiangk.smart.user.api.dto.CoreUserDTO;
 import com.qidiangk.smart.user.api.dto.ValidatePasswordDTO;
 import com.qidiangk.smart.user.api.feign.UserClient;
@@ -13,6 +7,13 @@ import com.qidiangk.smart.user.dbs.entity.CoreUser;
 import com.qidiangk.smart.user.pojo.UserVO;
 import com.qidiangk.smart.user.service.CoreUserRoleService;
 import com.qidiangk.smart.user.service.CoreUserService;
+import io.swagger.v3.oas.annotations.Hidden;
+import io.swagger.v3.oas.annotations.Operation;
+import lombok.AllArgsConstructor;
+import org.springframework.web.bind.annotation.*;
+import top.jpower.core.util.rsp.R;
+import top.jpower.core.util.utils.BeanUtil;
+import top.jpower.core.util.utils.Fc;
 
 import java.util.List;
 
@@ -35,9 +36,12 @@ public class UserClientController implements UserClient {
     @GetMapping("/queryUserByLoginId")
     public R<CoreUserDTO> queryUserByLoginId(@RequestParam String loginId, @RequestParam String tenantCode) {
         CoreUser user = coreUserService.selectUserLoginId(loginId,tenantCode);
-		CoreUserDTO userDTO = BeanUtil.copyProperties(user, CoreUserDTO.class);
-		userDTO.setRoleIds(coreUserRoleService.queryRoleIds(user.getId()));
-        return R.data(userDTO);
+        if (Fc.notNull(user)) {
+            CoreUserDTO userDTO = BeanUtil.copyProperties(user, CoreUserDTO.class);
+            userDTO.setRoleIds(coreUserRoleService.queryRoleIds(user.getId()));
+            return R.data(userDTO);
+        }
+        return R.data(null);
     }
 
     @Override

@@ -41,6 +41,7 @@ import top.jpower.core.dbs.support.Wrappers;
 import top.jpower.core.util.rsp.R;
 import top.jpower.core.util.utils.Fc;
 import top.jpower.core.util.utils.JsonUtil;
+import top.jpower.core.util.utils.StringUtil;
 
 import java.io.File;
 import java.io.IOException;
@@ -149,16 +150,31 @@ public class ProcessServiceImpl implements IProcessService {
         }
 
         String name = "";
-        if (PhoneUtil.isTel(endpointsDO.getCallerid())) {
-            String code = StrUtil.subPre(endpointsDO.getCallerid(), 4);
-            R<CityDTO> city = systemClient.getCityByCode(code);
-            if (city.isStatus() && Fc.notNull(city.getData())) {
-                name = city.getData().getName();
+        if (Fc.isNotEmpty(endpointsDO.getOwnership())) {
+            if (endpointsDO.getOwnership().size() > 1) {
+                String lastName = endpointsDO.getOwnership().get(1);
+                if (StringUtil.equalsAnyIgnoreCase(lastName, "市辖区", "县")) {
+                    name = endpointsDO.getOwnership().get(0);
+                } else {
+                    name = lastName;
+                }
+            } else {
+                name = endpointsDO.getOwnership().get(0);
             }
-        } else {
-            PhonePlaceDO phonePlaceDo = phonePlaceDao.getOneByField(PhonePlaceDO::getPhone, StrUtil.subPre(endpointsDO.getCallerid(), 7)+"0000");
-            if (Fc.notNull(phonePlaceDo)) {
-                name = phonePlaceDo.getCity();
+        }
+
+        if (Fc.isNotBlank(name)) {
+            if (PhoneUtil.isTel(endpointsDO.getCallerid())) {
+                String code = StrUtil.subPre(endpointsDO.getCallerid(), 4);
+                R<CityDTO> city = systemClient.getCityByCode(code);
+                if (city.isStatus() && Fc.notNull(city.getData())) {
+                    name = city.getData().getName();
+                }
+            } else {
+                PhonePlaceDO phonePlaceDo = phonePlaceDao.getOneByField(PhonePlaceDO::getPhone, StrUtil.subPre(endpointsDO.getCallerid(), 7)+"0000");
+                if (Fc.notNull(phonePlaceDo)) {
+                    name = phonePlaceDo.getCity();
+                }
             }
         }
 

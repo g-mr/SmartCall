@@ -28,8 +28,29 @@ create table call_info_detail
     delete_time bigint     default 0                 not null comment '删除时间',
     tenant_code varchar(6) default '000000'          null comment '所属租户'
 )
-    comment '通话聊天记录' collate = utf8mb4_unicode_ci row_format = DYNAMIC;
+    comment '通话聊天记录' row_format = DYNAMIC;
 
 
 alter table ivr_out_task
     modify line_id varchar(100) not null comment '线路ID';
+
+alter table ps_endpoints
+    add ownership varchar(100) null comment '线路归属地' after prefix;
+
+create table ivr_answer_no_interrupt
+(
+    id          bigint                               not null comment 'ID'
+        primary key,
+    name        varchar(100)                         not null comment '名称',
+    word        text                                 not null comment '词组',
+    precise     tinyint(1) default 0                 not null comment '是否精确匹配',
+    enabled     tinyint(1) default 1                 not null comment '是否启用',
+    create_org  bigint                               null comment '创建部门',
+    create_user bigint     default 1                 not null comment '创建人',
+    create_time datetime   default CURRENT_TIMESTAMP not null comment '创建时间',
+    update_user int        default 1                 not null comment '更新人',
+    update_time datetime   default CURRENT_TIMESTAMP not null on update CURRENT_TIMESTAMP comment '更新时间',
+    delete_time bigint     default 0                 not null comment '删除时间',
+    tenant_code varchar(6) default '000000'          null comment '所属租户'
+)
+    comment '免打断词组' row_format = DYNAMIC;

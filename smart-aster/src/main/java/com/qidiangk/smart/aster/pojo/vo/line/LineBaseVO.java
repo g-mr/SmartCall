@@ -1,9 +1,13 @@
 package com.qidiangk.smart.aster.pojo.vo.line;
 
+import com.mybatisflex.annotation.Column;
+import com.mybatisflex.core.handler.JacksonTypeHandler;
 import io.swagger.v3.oas.annotations.media.Schema;
 import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.NotNull;
 import lombok.Data;
+
+import java.util.List;
 
 /**
  * @author mr.g
@@ -38,6 +42,25 @@ public class LineBaseVO {
     @Schema(description = "连接数量")
     @NotNull(message = "数量不可为空")
     private Integer maxContacts;
+
+    /**
+     * 主叫号码
+     */
+    @Schema(description = "主叫号码")
+    private String fromUser;
+
+    /**
+     * 主叫域
+     */
+    @Schema(description = "主叫域")
+    private String fromDomain;
+
+    /**
+     * 线路归属地
+     */
+    @Schema(description = "线路归属地")
+    @Column(typeHandler = JacksonTypeHandler.class)
+    private List<String> ownership;
 
     /**
      * 呼入请求是否要求认证

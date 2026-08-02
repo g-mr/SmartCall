@@ -24,6 +24,7 @@ import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicReference;
 import java.util.function.Consumer;
+import java.util.function.Function;
 
 /**
  * DashScope Fun-ASR / Paraformer 实时 ASR 识别客户端
@@ -209,7 +210,7 @@ public class DashScopeFunAsrClient implements AsrClient {
         // 这三个引用由框架（AgiSupport）在返回 AsrResult 后赋值，用于控制识别行为
         AtomicBoolean started = new AtomicBoolean(false);
         AtomicReference<Consumer<Long>> noDataReference = new AtomicReference<>(null);
-        AtomicReference<Consumer<String>> dataReference = new AtomicReference<>(null);
+        AtomicReference<Function<String, Boolean>> dataReference = new AtomicReference<>(null);
 
         CompletableFuture<String> future = CompletableFuture.supplyAsync(() -> {
 
@@ -247,7 +248,7 @@ public class DashScopeFunAsrClient implements AsrClient {
                         if (dataReference.get() != null) {
                             // ── 持续返回模式 ──
                             // 将当前积累的文本通过回调传出，然后继续识别
-                            dataReference.get().accept(currentSession.message.toString());
+                            dataReference.get().apply(currentSession.message.toString());
                             currentSession.message.setLength(0);
 
                         } else {

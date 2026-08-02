@@ -1,3 +1,19 @@
+/*
+ Navicat Premium Data Transfer
+
+ Source Server         : 白翔8.130.172.218
+ Source Server Type    : MySQL
+ Source Server Version : 80027
+ Source Host           : 8.130.172.218:2002
+ Source Schema         : smartaster_asterisk
+
+ Target Server Type    : MySQL
+ Target Server Version : 80027
+ File Encoding         : 65001
+
+ Date: 02/08/2026 17:53:02
+*/
+
 SET NAMES utf8mb4;
 SET FOREIGN_KEY_CHECKS = 0;
 
@@ -723,6 +739,41 @@ INSERT INTO `cdr` VALUES ('', '99999999', '9999', 'inbound-dialer', '\"\" <99999
 INSERT INTO `cdr` VALUES ('', '99999999', '55665', 'inbound-dialer', '\"\" <99999999>', 'PJSIP/99999999-00000016', '', 'StopMixMonitor', '0x7f23d80134a0', NULL, NULL, NULL, '2026-07-07 14:08:04', 12, 11, '8', '3', NULL, NULL, NULL, NULL, NULL);
 INSERT INTO `cdr` VALUES ('', '99999999', '888', 'inbound-dialer', '\"\" <99999999>', 'PJSIP/99999999-00000017', '', 'StopMixMonitor', '0x7f22f8002140', NULL, NULL, NULL, '2026-07-07 14:08:35', 6, 5, '8', '3', NULL, NULL, NULL, NULL, NULL);
 INSERT INTO `cdr` VALUES ('', '99999999', '777', 'inbound-dialer', '\"\" <99999999>', 'PJSIP/99999999-00000018', '', 'StopMixMonitor', '0x7f2320002530', NULL, NULL, NULL, '2026-07-07 14:08:55', 65, 65, '8', '3', NULL, NULL, NULL, NULL, NULL);
+INSERT INTO `cdr` VALUES ('', '99999999', '58', 'inbound-dialer', '\"\" <99999999>', 'PJSIP/99999999-00000019', '', 'StopMixMonitor', '0x7f2388018a00', NULL, NULL, NULL, '2026-07-12 07:15:20', 9, 8, '8', '3', NULL, NULL, NULL, NULL, NULL);
+INSERT INTO `cdr` VALUES ('', '99999999', '58', 'inbound-dialer', '\"\" <99999999>', 'PJSIP/99999999-0000001a', '', 'StopMixMonitor', '0x7f239c002090', NULL, NULL, NULL, '2026-07-12 07:25:36', 24, 23, '8', '3', NULL, NULL, NULL, NULL, NULL);
+INSERT INTO `cdr` VALUES ('', '8855', '8855', 'outbound-dialer', '\"test\" <8855>', 'PJSIP/1001-0000001f', '', 'Hangup', '', NULL, NULL, NULL, '2026-07-16 15:12:00', 1, 0, '8', '3', NULL, NULL, NULL, NULL, NULL);
+INSERT INTO `cdr` VALUES ('', '6655', '6655', 'outbound-dialer', '\"test\" <6655>', 'PJSIP/1001-00000020', '', 'Hangup', '', NULL, NULL, NULL, '2026-07-16 15:12:07', 5, 0, '8', '3', NULL, NULL, NULL, NULL, NULL);
+INSERT INTO `cdr` VALUES ('', '1002', '1002', 'outbound-dialer', '\"test\" <1002>', 'PJSIP/1001-00000021', '', 'Hangup', '', NULL, NULL, NULL, '2026-07-16 15:12:39', 2, 0, '8', '3', NULL, NULL, NULL, NULL, NULL);
+INSERT INTO `cdr` VALUES ('', '99999999', '110', 'inbound-dialer', '\"\" <99999999>', 'PJSIP/99999999-00000022', 'PJSIP/1001-00000023', 'Queue', 'supporttest01,cn,,,10', NULL, NULL, NULL, '2026-07-16 15:26:54', 23, 23, '8', '3', NULL, NULL, NULL, NULL, NULL);
+INSERT INTO `cdr` VALUES ('', '99999999', '88885', 'inbound-dialer', '\"\" <99999999>', 'PJSIP/99999999-00000024', '', 'StopMixMonitor', '0x7f237c0090e0', NULL, NULL, NULL, '2026-07-19 14:05:56', 31, 30, '8', '3', NULL, NULL, NULL, NULL, NULL);
+INSERT INTO `cdr` VALUES ('', '99999999', '5555', 'inbound-dialer', '\"\" <99999999>', 'PJSIP/99999999-00000026', 'PJSIP/1001-00000027', 'Queue', 'supporttest01,cn,,,10', NULL, NULL, NULL, '2026-07-19 15:38:56', 21, 21, '8', '3', NULL, NULL, NULL, NULL, NULL);
+INSERT INTO `cdr` VALUES ('', '99999999', '5445', 'inbound-dialer', '\"\" <99999999>', 'PJSIP/99999999-00000028', '', 'AGI', 'agi://localhost:4573/call.agi?type=1', NULL, NULL, NULL, '2026-07-19 15:43:15', 30, 30, '8', '3', NULL, NULL, NULL, NULL, NULL);
+INSERT INTO `cdr` VALUES ('', '99999999', '5566554', 'inbound-dialer', '\"\" <99999999>', 'PJSIP/99999999-00000029', '', 'StopMixMonitor', '0x7f23c800e570', NULL, NULL, NULL, '2026-07-21 14:48:54', 43, 42, '8', '3', NULL, NULL, NULL, NULL, NULL);
+INSERT INTO `cdr` VALUES ('', '99999999', '9856', 'inbound-dialer', '\"\" <99999999>', 'PJSIP/99999999-0000002a', '', 'StopMixMonitor', '0x7f232c00dc80', NULL, NULL, NULL, '2026-07-21 14:50:13', 29, 28, '8', '3', NULL, NULL, NULL, NULL, NULL);
+INSERT INTO `cdr` VALUES ('', '99999999', '85566', 'inbound-dialer', '\"\" <99999999>', 'PJSIP/99999999-0000002b', '', 'StopMixMonitor', '0x7f235400c080', NULL, NULL, NULL, '2026-07-21 14:59:37', 49, 48, '8', '3', NULL, NULL, NULL, NULL, NULL);
+INSERT INTO `cdr` VALUES ('', '99999999', '66666', 'inbound-dialer', '\"\" <99999999>', 'PJSIP/99999999-0000002c', '', 'StopMixMonitor', '0x7f23a4001ea0', NULL, NULL, NULL, '2026-07-21 15:00:36', 23, 22, '8', '3', NULL, NULL, NULL, NULL, NULL);
+INSERT INTO `cdr` VALUES ('', '99999999', '654', 'inbound-dialer', '\"\" <99999999>', 'PJSIP/99999999-0000002d', '', 'StopMixMonitor', '0x7f23100087e0', NULL, NULL, NULL, '2026-07-21 15:12:00', 33, 32, '8', '3', NULL, NULL, NULL, NULL, NULL);
+INSERT INTO `cdr` VALUES ('', '99999999', '855', 'inbound-dialer', '\"\" <99999999>', 'PJSIP/99999999-0000002e', '', 'StopMixMonitor', '0x7f23a0001910', NULL, NULL, NULL, '2026-07-21 15:14:00', 54, 53, '8', '3', NULL, NULL, NULL, NULL, NULL);
+INSERT INTO `cdr` VALUES ('', '99999999', '654', 'inbound-dialer', '\"\" <99999999>', 'PJSIP/99999999-0000002f', '', 'StopMixMonitor', '0x7f2350001940', NULL, NULL, NULL, '2026-07-21 15:16:42', 53, 52, '8', '3', NULL, NULL, NULL, NULL, NULL);
+INSERT INTO `cdr` VALUES ('', '99999999', '655888', 'inbound-dialer', '\"\" <99999999>', 'PJSIP/99999999-00000030', '', 'StopMixMonitor', '0x7f23300109f0', NULL, NULL, NULL, '2026-07-21 15:20:29', 60, 59, '8', '3', NULL, NULL, NULL, NULL, NULL);
+INSERT INTO `cdr` VALUES ('', '99999999', '5555', 'inbound-dialer', '\"\" <99999999>', 'PJSIP/99999999-00000031', '', 'StopMixMonitor', '0x7f23280021a0', NULL, NULL, NULL, '2026-07-21 15:33:29', 75, 74, '8', '3', NULL, NULL, NULL, NULL, NULL);
+INSERT INTO `cdr` VALUES ('', '99999999', '96554', 'inbound-dialer', '\"\" <99999999>', 'PJSIP/99999999-00000032', '', 'StopMixMonitor', '0x7f23a4009350', NULL, NULL, NULL, '2026-07-21 15:34:49', 67, 66, '8', '3', NULL, NULL, NULL, NULL, NULL);
+INSERT INTO `cdr` VALUES ('', '99999999', '887788', 'inbound-dialer', '\"\" <99999999>', 'PJSIP/99999999-00000033', '', 'StopMixMonitor', '0x7f22fc003640', NULL, NULL, NULL, '2026-07-21 15:36:01', 58, 57, '8', '3', NULL, NULL, NULL, NULL, NULL);
+INSERT INTO `cdr` VALUES ('', '99999999', '88888', 'inbound-dialer', '\"\" <99999999>', 'PJSIP/99999999-00000034', '', 'StopMixMonitor', '0x7f2334001bc0', NULL, NULL, NULL, '2026-07-26 11:03:52', 16, 15, '8', '3', NULL, NULL, NULL, NULL, NULL);
+INSERT INTO `cdr` VALUES ('', '99999999', '88888', 'inbound-dialer', '\"\" <99999999>', 'PJSIP/99999999-00000035', '', 'StopMixMonitor', '0x55c3542ca040', NULL, NULL, NULL, '2026-07-26 11:13:59', 13, 12, '8', '3', NULL, NULL, NULL, NULL, NULL);
+INSERT INTO `cdr` VALUES ('', '99999999', '8888', 'inbound-dialer', '\"\" <99999999>', 'PJSIP/99999999-00000036', '', 'StopMixMonitor', '0x7f2334011380', NULL, NULL, NULL, '2026-07-26 11:14:55', 14, 13, '8', '3', NULL, NULL, NULL, NULL, NULL);
+INSERT INTO `cdr` VALUES ('', '99999999', '888', 'inbound-dialer', '\"\" <99999999>', 'PJSIP/99999999-00000037', '', 'StopMixMonitor', '0x7f2378007210', NULL, NULL, NULL, '2026-07-26 11:16:00', 10, 9, '8', '3', NULL, NULL, NULL, NULL, NULL);
+INSERT INTO `cdr` VALUES ('', '99999999', '8888', 'inbound-dialer', '\"\" <99999999>', 'PJSIP/99999999-00000038', '', 'StopMixMonitor', '0x7f2374006b40', NULL, NULL, NULL, '2026-07-26 11:47:12', 46, 46, '8', '3', NULL, NULL, NULL, NULL, NULL);
+INSERT INTO `cdr` VALUES ('', '99999999', '8888', 'inbound-dialer', '\"\" <99999999>', 'PJSIP/99999999-00000039', '', 'StopMixMonitor', '0x7f22e8007160', NULL, NULL, NULL, '2026-07-26 13:53:12', 12, 11, '8', '3', NULL, NULL, NULL, NULL, NULL);
+INSERT INTO `cdr` VALUES ('', '99999999', '8888', 'inbound-dialer', '\"\" <99999999>', 'PJSIP/99999999-0000003a', '', 'StopMixMonitor', '0x7f2324003300', NULL, NULL, NULL, '2026-07-26 14:16:44', 23, 22, '8', '3', NULL, NULL, NULL, NULL, NULL);
+INSERT INTO `cdr` VALUES ('', '99999999', '88888', 'inbound-dialer', '\"\" <99999999>', 'PJSIP/99999999-0000003b', '', 'StopMixMonitor', '0x7f2348005230', NULL, NULL, NULL, '2026-07-26 14:17:20', 10, 9, '8', '3', NULL, NULL, NULL, NULL, NULL);
+INSERT INTO `cdr` VALUES ('', '99999999', '88888', 'inbound-dialer', '\"\" <99999999>', 'PJSIP/99999999-0000003c', '', 'StopMixMonitor', '0x7f237c034fb0', NULL, NULL, NULL, '2026-07-26 14:17:40', 16, 15, '8', '3', NULL, NULL, NULL, NULL, NULL);
+INSERT INTO `cdr` VALUES ('', '99999999', '42568', 'inbound-dialer', '\"\" <99999999>', 'PJSIP/99999999-0000003d', '', 'StopMixMonitor', '0x7f238c003590', NULL, NULL, NULL, '2026-07-26 14:18:07', 7, 7, '8', '3', NULL, NULL, NULL, NULL, NULL);
+INSERT INTO `cdr` VALUES ('', '99999999', '657', 'inbound-dialer', '\"\" <99999999>', 'PJSIP/99999999-0000003e', '', 'StopMixMonitor', '0x7f23b8005de0', NULL, NULL, NULL, '2026-07-26 14:18:22', 8, 8, '8', '3', NULL, NULL, NULL, NULL, NULL);
+INSERT INTO `cdr` VALUES ('', '99999999', '6558', 'inbound-dialer', '\"\" <99999999>', 'PJSIP/99999999-0000003f', '', 'StopMixMonitor', '0x7f23e000cad0', NULL, NULL, NULL, '2026-07-26 14:18:42', 34, 34, '8', '3', NULL, NULL, NULL, NULL, NULL);
+INSERT INTO `cdr` VALUES ('', '15011001100', 'robot', 'outbound-dialer', '\"\" <15011001100>', 'PJSIP/99999999-00000040', '', 'StopMixMonitor', '0x7f2368005f00', NULL, NULL, NULL, '2026-08-01 19:08:12', 101, 98, '8', '3', NULL, NULL, NULL, NULL, NULL);
+INSERT INTO `cdr` VALUES ('', '045234245', 'robot', 'outbound-dialer', '\"\" <045234245>', 'PJSIP/99999999-00000042', '', 'StopMixMonitor', '0x7f23d4002780', NULL, NULL, NULL, '2026-08-01 19:13:42', 29, 27, '8', '3', NULL, NULL, NULL, NULL, NULL);
+INSERT INTO `cdr` VALUES ('', '15645484', 'robot', 'outbound-dialer', '\"\" <15645484>', 'PJSIP/99999999-00000044', '', 'StopMixMonitor', '0x7f232800e120', NULL, NULL, NULL, '2026-08-01 19:37:32', 211, 207, '8', '3', NULL, NULL, NULL, NULL, NULL);
 
 -- ----------------------------
 -- Table structure for extensions
@@ -738,7 +789,7 @@ CREATE TABLE `extensions`  (
   PRIMARY KEY (`id`) USING BTREE,
   UNIQUE INDEX `context`(`context`, `exten`, `priority`) USING BTREE,
   UNIQUE INDEX `id`(`id`) USING BTREE
-) ENGINE = InnoDB CHARACTER SET = utf8mb4 COLLATE = utf8mb4_general_ci ROW_FORMAT = Dynamic;
+) ENGINE = InnoDB AUTO_INCREMENT = 1 CHARACTER SET = utf8mb4 COLLATE = utf8mb4_general_ci ROW_FORMAT = Dynamic;
 
 -- ----------------------------
 -- Table structure for iaxfriends
@@ -798,7 +849,7 @@ CREATE TABLE `iaxfriends`  (
   INDEX `iaxfriends_name_ipaddr_port`(`name`, `ipaddr`, `port`) USING BTREE,
   INDEX `iaxfriends_ipaddr_port`(`ipaddr`, `port`) USING BTREE,
   INDEX `iaxfriends_host_port`(`host`, `port`) USING BTREE
-) ENGINE = InnoDB CHARACTER SET = utf8mb4 COLLATE = utf8mb4_general_ci ROW_FORMAT = Dynamic;
+) ENGINE = InnoDB AUTO_INCREMENT = 1 CHARACTER SET = utf8mb4 COLLATE = utf8mb4_general_ci ROW_FORMAT = Dynamic;
 
 -- ----------------------------
 -- Table structure for meetme
@@ -819,7 +870,7 @@ CREATE TABLE `meetme`  (
   `members` int(0) NOT NULL,
   PRIMARY KEY (`bookid`) USING BTREE,
   INDEX `meetme_confno_start_end`(`confno`, `starttime`, `endtime`) USING BTREE
-) ENGINE = InnoDB CHARACTER SET = utf8mb4 COLLATE = utf8mb4_general_ci ROW_FORMAT = Dynamic;
+) ENGINE = InnoDB AUTO_INCREMENT = 1 CHARACTER SET = utf8mb4 COLLATE = utf8mb4_general_ci ROW_FORMAT = Dynamic;
 
 -- ----------------------------
 -- Table structure for musiconhold
@@ -974,11 +1025,6 @@ CREATE TABLE `ps_contacts`  (
   INDEX `ps_contacts_id`(`id`) USING BTREE,
   INDEX `ps_contacts_qualifyfreq_exp`(`qualify_frequency`, `expiration_time`) USING BTREE
 ) ENGINE = InnoDB CHARACTER SET = utf8mb4 COLLATE = utf8mb4_general_ci ROW_FORMAT = Dynamic;
-
--- ----------------------------
--- Records of ps_contacts
--- ----------------------------
-INSERT INTO `ps_contacts` VALUES ('99999999^3B@19ed32c9bc21a896a79fda6a045c61d8', 'sip:99999999@121.57.170.98:9368', 1783441232, 0, '', '', 'PortSIP UC Client iOS - v12.4.1', 3, '', 'no', '192.168.2.24', 5960, 'hSRFfP1MWxeTn4ZMhOCqXw..', '99999999', 'no', 'false', NULL, 1, '2026-07-07 21:49:59', 1, '2026-07-08 00:19:02', 0);
 
 -- ----------------------------
 -- Table structure for ps_domain_aliases
@@ -1172,6 +1218,7 @@ CREATE TABLE `ps_endpoints`  (
   `update_time` datetime(0) NOT NULL DEFAULT CURRENT_TIMESTAMP(0) ON UPDATE CURRENT_TIMESTAMP(0) COMMENT '更新时间',
   `add_zero` tinyint(1) NULL DEFAULT 0 COMMENT '外地号是否需要加0',
   `prefix` varchar(50) CHARACTER SET utf8mb4 COLLATE utf8mb4_general_ci NULL DEFAULT NULL COMMENT '呼叫前缀',
+  `ownership` varchar(100) CHARACTER SET utf8mb4 COLLATE utf8mb4_general_ci NULL DEFAULT NULL COMMENT '线路归属地',
   `create_org` bigint(0) NULL DEFAULT NULL COMMENT '创建部门',
   `create_user` bigint(0) NOT NULL DEFAULT 1 COMMENT '创建人',
   `update_user` int(0) NOT NULL DEFAULT 1 COMMENT '更新人',
@@ -1183,10 +1230,10 @@ CREATE TABLE `ps_endpoints`  (
 -- ----------------------------
 -- Records of ps_endpoints
 -- ----------------------------
-INSERT INTO `ps_endpoints` VALUES ('1001', 'attend', 'transport-udp', '1001', '1001', 'outbound-dialer', 'all', 'ulaw,alaw,g729,gsm', 'no', NULL, NULL, NULL, NULL, 'rfc4733', NULL, 'yes', 'no', NULL, NULL, NULL, NULL, NULL, 'yes', NULL, 'yes', NULL, NULL, NULL, NULL, NULL, NULL, 'test', NULL, NULL, NULL, NULL, NULL, NULL, NULL, 'no', 'no', NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, '000000', NULL, '2026-03-14 23:47:48', '2026-06-09 11:37:52', 0, NULL, NULL, 1, 1, 0);
-INSERT INTO `ps_endpoints` VALUES ('1002', 'attend', 'transport-udp', '1002', '1002', 'outbound-dialer', 'all', 'ulaw,alaw,g729,gsm', 'no', NULL, NULL, NULL, NULL, 'rfc4733', NULL, 'yes', 'no', NULL, NULL, NULL, NULL, NULL, 'yes', NULL, 'yes', NULL, NULL, NULL, NULL, 'no', NULL, '1002', NULL, NULL, NULL, NULL, 'no', 'no', 'no', 'no', 'no', 'no', NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, '000000', 'no', '2026-03-21 21:20:49', '2026-06-09 11:37:52', 0, NULL, NULL, 1, 1, 0);
-INSERT INTO `ps_endpoints` VALUES ('88888888', 'line', 'transport-udp', '88888888', '2033110455926525952', 'inbound-dialer', 'all', 'ulaw,alaw,g729,gsm', 'no', NULL, NULL, NULL, NULL, 'rfc4733', NULL, 'yes', 'no', NULL, NULL, NULL, NULL, NULL, 'yes', NULL, 'yes', NULL, NULL, NULL, NULL, 'no', NULL, '88888888', NULL, NULL, NULL, NULL, 'yes', 'yes', 'no', 'no', 'no', 'no', NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, '000000', 'yes', '2026-03-15 17:18:01', '2026-06-09 11:37:52', 0, '', NULL, 1, 1, 0);
-INSERT INTO `ps_endpoints` VALUES ('99999999', 'line', 'transport-udp', '99999999', '2033721037100830720', 'inbound-dialer', 'all', 'ulaw,alaw,g729,gsm', 'no', NULL, NULL, NULL, NULL, 'rfc4733', NULL, 'yes', 'no', NULL, NULL, NULL, NULL, NULL, 'yes', NULL, 'yes', NULL, NULL, NULL, NULL, 'no', NULL, '99999999', NULL, NULL, NULL, NULL, 'yes', 'yes', 'no', 'no', 'no', 'no', NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, 'routeId=2019597485876838401', NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, '000000', 'yes', '2026-03-17 09:44:15', '2026-06-09 11:37:52', 0, '', NULL, 1, 1, 0);
+INSERT INTO `ps_endpoints` VALUES ('1001', 'attend', 'transport-udp', '1001', '1001', 'outbound-dialer', 'all', 'ulaw,alaw,g729,gsm', 'no', NULL, NULL, NULL, NULL, 'rfc4733', NULL, 'yes', 'no', NULL, NULL, NULL, NULL, NULL, 'yes', NULL, 'yes', NULL, NULL, NULL, NULL, NULL, NULL, 'test', NULL, NULL, NULL, NULL, NULL, NULL, NULL, 'no', 'no', NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, '000000', NULL, '2026-03-14 23:47:48', '2026-06-09 11:37:52', 0, NULL, NULL, NULL, 1, 1, 0);
+INSERT INTO `ps_endpoints` VALUES ('1002', 'attend', 'transport-udp', '1002', '1002', 'outbound-dialer', 'all', 'ulaw,alaw,g729,gsm', 'no', NULL, NULL, NULL, NULL, 'rfc4733', NULL, 'yes', 'no', NULL, NULL, NULL, NULL, NULL, 'yes', NULL, 'yes', NULL, NULL, NULL, NULL, 'no', NULL, '1002', NULL, NULL, NULL, NULL, 'no', 'no', 'no', 'no', 'no', 'no', NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, '000000', 'no', '2026-03-21 21:20:49', '2026-06-09 11:37:52', 0, NULL, NULL, NULL, 1, 1, 0);
+INSERT INTO `ps_endpoints` VALUES ('88888888', 'line', 'transport-udp', '88888888', '2033110455926525952', 'inbound-dialer', 'all', 'ulaw,alaw,g729,gsm', 'no', NULL, NULL, NULL, NULL, 'rfc4733', NULL, 'yes', 'no', NULL, NULL, NULL, NULL, NULL, 'yes', NULL, 'yes', NULL, NULL, NULL, NULL, 'no', NULL, '88888888', NULL, NULL, NULL, NULL, 'yes', 'yes', 'no', 'no', 'no', 'no', NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, '000000', 'yes', '2026-03-15 17:18:01', '2026-06-09 11:37:52', 0, '', NULL, NULL, 1, 1, 0);
+INSERT INTO `ps_endpoints` VALUES ('99999999', 'line', 'transport-udp', '99999999', '2033721037100830720', 'inbound-dialer', 'all', 'ulaw,alaw,g729,gsm', 'no', NULL, NULL, NULL, NULL, 'rfc4733', NULL, 'yes', 'no', NULL, NULL, NULL, NULL, NULL, 'yes', NULL, 'yes', NULL, NULL, NULL, NULL, 'no', NULL, '99999999', NULL, NULL, NULL, NULL, 'yes', 'yes', 'no', 'no', 'no', 'no', NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, '999', NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, 'routeId=102916717625000183', NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, '000000', 'yes', '2026-03-17 09:44:15', '2026-07-23 14:56:40', 0, '', '[\"天津市\",\"市辖区\"]', NULL, 1, 1, 0);
 
 -- ----------------------------
 -- Table structure for ps_globals
@@ -1423,7 +1470,7 @@ CREATE TABLE `queue_log`  (
   `data5` varchar(100) CHARACTER SET utf8mb4 COLLATE utf8mb4_general_ci NULL DEFAULT NULL,
   PRIMARY KEY (`id`) USING BTREE,
   UNIQUE INDEX `id`(`id`) USING BTREE
-) ENGINE = InnoDB CHARACTER SET = utf8mb4 COLLATE = utf8mb4_general_ci ROW_FORMAT = Dynamic;
+) ENGINE = InnoDB AUTO_INCREMENT = 1 CHARACTER SET = utf8mb4 COLLATE = utf8mb4_general_ci ROW_FORMAT = Dynamic;
 
 -- ----------------------------
 -- Table structure for queue_members
@@ -1453,7 +1500,7 @@ CREATE TABLE `queue_members`  (
 -- ----------------------------
 -- Records of queue_members
 -- ----------------------------
-INSERT INTO `queue_members` VALUES ('supporttest01', 'PJSIP/1001', '1001', NULL, NULL, 1, 23, NULL, NULL, NULL, NULL, 1, '2026-05-31 03:28:34', 1, '2026-06-14 23:25:51', 0);
+INSERT INTO `queue_members` VALUES ('supporttest01', 'PJSIP/1001', '1001', NULL, NULL, 1, 23, NULL, NULL, NULL, NULL, 1, '2026-05-31 03:28:34', 1, '2026-07-19 23:47:26', 0);
 INSERT INTO `queue_members` VALUES ('supporttest01', 'PJSIP/1002', '1002', NULL, NULL, 0, 26, NULL, NULL, NULL, NULL, 1, '2026-07-03 19:40:33', 1, '2026-07-03 19:40:50', 0);
 INSERT INTO `queue_members` VALUES ('supporttest02', 'PJSIP/1002', '1002', NULL, NULL, 1, 25, NULL, NULL, NULL, NULL, 1, '2026-05-31 03:36:34', 1, '2026-05-31 03:36:48', 0);
 
@@ -1646,7 +1693,7 @@ CREATE TABLE `sippeers`  (
   INDEX `sippeers_name_host`(`name`, `host`) USING BTREE,
   INDEX `sippeers_ipaddr_port`(`ipaddr`, `port`) USING BTREE,
   INDEX `sippeers_host_port`(`host`, `port`) USING BTREE
-) ENGINE = InnoDB CHARACTER SET = utf8mb4 COLLATE = utf8mb4_general_ci ROW_FORMAT = Dynamic;
+) ENGINE = InnoDB AUTO_INCREMENT = 1 CHARACTER SET = utf8mb4 COLLATE = utf8mb4_general_ci ROW_FORMAT = Dynamic;
 
 -- ----------------------------
 -- Table structure for stir_tn
@@ -1705,7 +1752,7 @@ CREATE TABLE `voicemail`  (
   INDEX `voicemail_context`(`context`) USING BTREE,
   INDEX `voicemail_mailbox_context`(`mailbox`, `context`) USING BTREE,
   INDEX `voicemail_imapuser`(`imapuser`) USING BTREE
-) ENGINE = InnoDB CHARACTER SET = utf8mb4 COLLATE = utf8mb4_general_ci ROW_FORMAT = Dynamic;
+) ENGINE = InnoDB AUTO_INCREMENT = 1 CHARACTER SET = utf8mb4 COLLATE = utf8mb4_general_ci ROW_FORMAT = Dynamic;
 
 -- ----------------------------
 -- Table structure for voicemail_messages

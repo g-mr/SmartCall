@@ -31,6 +31,7 @@ import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicReference;
 import java.util.function.Consumer;
+import java.util.function.Function;
 import java.util.stream.Collectors;
 
 /**
@@ -93,7 +94,7 @@ public class AliFileRoleAsrClient extends AliToken implements AsrClient {
     public synchronized AsrResult process(PipedInputStream pipedInput) {
 
         AtomicBoolean started = new AtomicBoolean(false);
-        AtomicReference<Consumer<String>> dataReference = new AtomicReference<>(null);
+        AtomicReference<Function<String, Boolean>> dataReference = new AtomicReference<>(null);
 
         CompletableFuture<String> future = CompletableFuture.supplyAsync(() -> {
             File file = new File(fileDir + IdUtil.getSnowflakeNextId() + ".wav");
@@ -147,7 +148,7 @@ public class AliFileRoleAsrClient extends AliToken implements AsrClient {
                                     if (Fc.notNull(dataReference.get())){
                                         sentences.forEach(sentence -> {
                                             String text = ((JSONObject) sentence).getString("Text");
-                                            dataReference.get().accept(text);
+                                            dataReference.get().apply(text);
                                         });
                                     }
 

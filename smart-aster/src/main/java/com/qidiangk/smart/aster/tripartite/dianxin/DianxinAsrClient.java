@@ -31,6 +31,7 @@ import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicReference;
 import java.util.function.Consumer;
+import java.util.function.Function;
 
 /**
  * 电信ASR识别
@@ -160,7 +161,7 @@ public class DianxinAsrClient extends Endpoint implements AsrClient {
 
         AtomicBoolean started = new AtomicBoolean(false);
         AtomicReference<Consumer<Long>> noDataReference = new AtomicReference<>(null);
-        AtomicReference<Consumer<String>> dataReference = new AtomicReference<>(null);
+        AtomicReference<Function<String, Boolean>> dataReference = new AtomicReference<>(null);
 
         CompletableFuture<String> future = CompletableFuture.supplyAsync(() -> {
             // 发送开始识别
@@ -215,7 +216,7 @@ public class DianxinAsrClient extends Endpoint implements AsrClient {
 
                     if (Fc.notNull(dataReference.get())){
                         // 持续返回结果
-                        dataReference.get().accept(MESSAGE.toString());
+                        dataReference.get().apply(MESSAGE.toString());
                         synchronized (MESSAGE) {
                             MESSAGE.setLength(0);
                         }

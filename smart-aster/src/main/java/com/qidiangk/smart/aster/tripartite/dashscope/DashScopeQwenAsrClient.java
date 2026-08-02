@@ -25,6 +25,7 @@ import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicReference;
 import java.util.function.Consumer;
+import java.util.function.Function;
 
 /**
  * DashScope Qwen-ASR-Realtime（Qwen3-ASR）实时 ASR 识别客户端
@@ -162,24 +163,23 @@ public class DashScopeQwenAsrClient implements AsrClient {
                 }
                 switch (type) {
                     case "input_audio_buffer.speech_started":
-                        currentSession.statusReference.set(Status.RUN);
-                        log.debug("[DashScope-ASR] 检测到语音开始");
+                        // 会出现误判情况，所以通过识别到具体文字时候再设置状态
+//                        currentSession.statusReference.set(Status.RUN);
+                        log.debug("[DashScope-ASR] 检测到语音开始===={}", message.toString());
                         break;
                     case "conversation.item.input_audio_transcription.text":
-                        currentSession.statusReference.set(Status.RUN);
                         // 当前句子实时预览 = 已确认前缀 text + 临时后缀 stash
-//                                String text = getString(message, "text");
-//                                String stash = getString(message, "stash");
-//                                String current = (text == null ? "" : text) + (stash == null ? "" : stash);
-//                                if (Fc.isNotBlank(current)) {
-//                                    MESSAGE.setLength(0);
-//                                    MESSAGE.append(current);
-//                                }
-//                                log.info("[DashScope-ASR] 实时预览: {}", current);
+                        String text = getString(message, "text");
+                        String stash = getString(message, "stash");
+//                        log.debug("[DashScope-ASR] 实时预览: {} == {}", text, stash);
+                        if (Fc.isNotBlank(text) || Fc.isNotBlank(stash)) {
+                            currentSession.statusReference.set(Status.RUN);
+                        }
                         break;
                     case "conversation.item.input_audio_transcription.completed":
                         String transcript = getString(message, "transcript");
                         if (Fc.isNotBlank(transcript)) {
+                            log.debug("[DashScope-ASR] 识别结果: {}", transcript);
                             currentSession.MESSAGE.setLength(0);
                             currentSession.MESSAGE.append(transcript);
                         }
@@ -255,7 +255,7 @@ public class DashScopeQwenAsrClient implements AsrClient {
         // 这三个引用由框架（AgiSupport）在返回 AsrResult 后赋值，用于控制识别行为
         AtomicBoolean started = new AtomicBoolean(false);
         AtomicReference<Consumer<Long>> noDataReference = new AtomicReference<>(null);
-        AtomicReference<Consumer<String>> dataReference = new AtomicReference<>(null);
+        AtomicReference<Function<String, Boolean>> dataReference = new AtomicReference<>(null);
 
         CompletableFuture<String> future = CompletableFuture.supplyAsync(() -> {
             try {
@@ -291,7 +291,11 @@ public class DashScopeQwenAsrClient implements AsrClient {
                         if (dataReference.get() != null) {
                             // ── 持续返回模式 ──
                             // 将当前积累的文本通过回调传出，然后继续识别
-                            dataReference.get().accept(currentSession.MESSAGE.toString());
+                            Boolean is = dataReference.get().apply(currentSession.MESSAGE.toString());
+                            if (is) {
+                                futureSend.cancel(true);
+                                str = currentSession.MESSAGE.toString();
+                            }
                             currentSession.MESSAGE.setLength(0);
                         } else {
                             futureSend.cancel(true);

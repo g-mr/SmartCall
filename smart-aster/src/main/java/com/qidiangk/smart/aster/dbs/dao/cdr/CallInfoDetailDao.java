@@ -19,6 +19,6 @@ public class CallInfoDetailDao extends JpowerServiceImpl<CallInfoDetailMapper, C
      * 根据通话记录ID查询
      */
     public List<CallInfoDetailDO> listByCallInfoId(Long id) {
-        return super.list(Wrappers.getQueryWrapper().eq(CallInfoDetailDO::getCallId, id));
+        return super.list(Wrappers.getQueryWrapper().eq(CallInfoDetailDO::getCallId, id).orderBy(CallInfoDetailDO::getCreateTime).asc());
     }
 }
