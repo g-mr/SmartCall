@@ -18,6 +18,11 @@
 </p>
 
 <p align="center">
+  <a href="README.md">中文</a> |
+  <a href="README.en.md">English</a>
+</p>
+
+<p align="center">
   <img src="https://img.shields.io/badge/Java-17-blue" alt="Java 17"/>
   <img src="https://img.shields.io/badge/Spring%20Boot-3.5-green" alt="Spring Boot 3.5"/>
   <img src="https://img.shields.io/badge/Spring%20Cloud-2025-blue" alt="Spring Cloud"/>
