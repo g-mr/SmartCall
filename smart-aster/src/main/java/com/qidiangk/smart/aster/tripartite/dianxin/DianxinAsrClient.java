@@ -9,6 +9,7 @@ import cn.hutool.extra.spring.SpringUtil;
 import cn.hutool.json.JSONUtil;
 import com.alibaba.fastjson.JSON;
 import com.alibaba.fastjson.JSONObject;
+import com.qidiangk.smart.aster.tripartite.ali.AliAsrClient;
 import com.qidiangk.smart.aster.tripartite.property.DianxinAsrOption;
 import com.qidiangk.smart.aster.tripartite.property.DianxinProperty;
 import jakarta.websocket.*;
@@ -61,9 +62,31 @@ public class DianxinAsrClient extends Endpoint implements AsrClient {
 
     private volatile Session session;
     private volatile Integer RES_STATUS = 4;
+    private final AtomicReference<Status> statusReference = new AtomicReference<>(Status.NOT_RUN);
     // 收到状态RES_STATUS=2的时间
     private volatile long RES_STATUS_2_TIME = System.currentTimeMillis();
     private final StringBuffer MESSAGE = new StringBuffer();
+
+    AtomicReference<Function<String, Boolean>> dataReference = new AtomicReference<>(null);
+
+    private enum Status {
+        /**
+         * 未运行
+         */
+        NOT_RUN,
+        /**
+         * 开始了
+         */
+        STARTING,
+        /**
+         * 运行中
+         */
+        RUN,
+        /**
+         * 报错了
+         */
+        ERROR
+    }
 
     public DianxinAsrClient() {
         this(null);
@@ -121,8 +144,21 @@ public class DianxinAsrClient extends Endpoint implements AsrClient {
         public void onMessage(MessageAsrDTO message) {
             if (Fc.equalsValue(message.code(), 10000)){
                 RES_STATUS = message.resStatus();
+                if (Fc.equalsValue(RES_STATUS, 0)){
+                    statusReference.set(Status.STARTING);
+                }
+
+                // 这段代码是后续加入的新逻辑，由于目前没有电信的账号无法测试，回头找个账号测试一下效果。
                 if (Fc.equalsValue(RES_STATUS, 2) || Fc.equalsValue(RES_STATUS, 3) || Fc.equalsValue(RES_STATUS, 4)) {
                     RES_STATUS_2_TIME = System.currentTimeMillis();
+                    if (dataReference.get() != null) {
+                        boolean is = dataReference.get().apply(message.data().results().get(0).text());
+                        if (is) {
+                            statusReference.set(Status.RUN);
+                        }
+                    } else {
+                        statusReference.set(Status.RUN);
+                    }
                 }
                 if (Fc.equalsValue(RES_STATUS, 3) || Fc.equalsValue(RES_STATUS, 4)){
                     message.data().results().forEach(result -> {
@@ -135,6 +171,7 @@ public class DianxinAsrClient extends Endpoint implements AsrClient {
                 log.warn("收到电信ASR解析出错=>>{}", JsonUtil.toJson(message));
                 // 标记当前这个请求出错了，取消转换
                 RES_STATUS = -1;
+                statusReference.set(Status.ERROR);
             }
         }
     }
@@ -159,9 +196,11 @@ public class DianxinAsrClient extends Endpoint implements AsrClient {
             log.info("当前正在识别==={}", RES_STATUS);
         }
 
+        statusReference.set(Status.NOT_RUN);
+
         AtomicBoolean started = new AtomicBoolean(false);
         AtomicReference<Consumer<Long>> noDataReference = new AtomicReference<>(null);
-        AtomicReference<Function<String, Boolean>> dataReference = new AtomicReference<>(null);
+        dataReference.set(null);
 
         CompletableFuture<String> future = CompletableFuture.supplyAsync(() -> {
             // 发送开始识别
@@ -204,23 +243,22 @@ public class DianxinAsrClient extends Endpoint implements AsrClient {
             // 监控收到了用户话语
             String str = "";
             while (Fc.isBlank(str) && !futureSend.isDone()) {
-                if (!started.get()){
-                    started.set(RES_STATUS == 1 || RES_STATUS == 2 || RES_STATUS == 3);
-                    // 刷新开始时间
-                    if (started.get()) {
+                if (!started.get()) {
+                    if (statusReference.get() == Status.RUN){
+                        started.set(true);
                         RES_STATUS_2_TIME = System.currentTimeMillis();
                     }
                 }
 
-                if (MESSAGE.length() > 0) {
+                if (!MESSAGE.isEmpty()) {
 
-                    if (Fc.notNull(dataReference.get())){
-                        // 持续返回结果
-                        dataReference.get().apply(MESSAGE.toString());
-                        synchronized (MESSAGE) {
-                            MESSAGE.setLength(0);
-                        }
-                    } else {
+//                    if (Fc.notNull(dataReference.get())){
+//                        // 持续返回结果
+//                        dataReference.get().apply(MESSAGE.toString());
+//                        synchronized (MESSAGE) {
+//                            MESSAGE.setLength(0);
+//                        }
+//                    } else {
                         JSONObject endSend = new JSONObject();
                         endSend.put("rec_status", 2);
                         sendMessage(endSend.toJSONString());
@@ -240,7 +278,7 @@ public class DianxinAsrClient extends Endpoint implements AsrClient {
                         synchronized (MESSAGE) {
                             MESSAGE.setLength(0);
                         }
-                    }
+//                    }
                 } else {
                     if (Fc.notNull(noDataReference.get())) {
                         noDataReference.get().accept(DateUtil.spendMs(RES_STATUS_2_TIME));

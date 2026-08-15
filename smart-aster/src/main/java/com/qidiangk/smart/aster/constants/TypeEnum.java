@@ -23,6 +23,7 @@ public enum TypeEnum implements ArrayValuable<TypeEnum> {
     CHILD(ChildGranter.GRANT_TYPE),
     HANGUP(HangupGranter.GRANT_TYPE),
     INTENTION(IntentionGranter.GRANT_TYPE),
+    SMS(SmsGranter.GRANT_TYPE),
     EXTRACT(ExtractGranter.GRANT_TYPE);
 
     private final String value;

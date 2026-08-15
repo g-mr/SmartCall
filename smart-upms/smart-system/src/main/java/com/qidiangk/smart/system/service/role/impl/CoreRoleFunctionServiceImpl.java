@@ -61,7 +61,7 @@ public class CoreRoleFunctionServiceImpl extends BaseServiceImpl<CoreRoleFunctio
 
         List<CoreRoleFunction> roleFunctions = new ArrayList<>();
         if (Fc.isNotEmpty(roleFunctionSaveVO.getFunctionIds())){
-            for (Long fId : roleFunctionSaveVO.getFunctionIds()) {
+            for (Long fId : roleFunctionSaveVO.getFunctionIds().stream().distinct().toList()) {
                 CoreRoleFunction roleFunction = new CoreRoleFunction();
                 roleFunction.setId(Fc.randomSnowFlakeId());
                 roleFunction.setFunctionId(fId);

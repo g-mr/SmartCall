@@ -93,6 +93,8 @@ public class DashScopeQwenAsrClient implements AsrClient {
         final StringBuffer MESSAGE = new StringBuffer();
         /** 错误信息（供外部日志/异常使用） */
         final AtomicReference<String> errorMessageRef = new AtomicReference<>();
+
+        final AtomicReference<Function<String, Boolean>> dataReference = new AtomicReference<>(null);
     }
 
 
@@ -172,16 +174,33 @@ public class DashScopeQwenAsrClient implements AsrClient {
                         String text = getString(message, "text");
                         String stash = getString(message, "stash");
 //                        log.debug("[DashScope-ASR] 实时预览: {} == {}", text, stash);
-                        if (Fc.isNotBlank(text) || Fc.isNotBlank(stash)) {
-                            currentSession.statusReference.set(Status.RUN);
+                        if (Fc.isNotBlank(stash)) {
+                            // 判断是否打断
+                            if (currentSession.dataReference.get() != null) {
+                                boolean is = currentSession.dataReference.get().apply(stash);
+                                if (is) {
+                                    log.debug("[DashScope-ASR] 检测到打断: {}", stash);
+                                    currentSession.statusReference.set(Status.RUN);
+                                }
+                            }
                         }
                         break;
                     case "conversation.item.input_audio_transcription.completed":
                         String transcript = getString(message, "transcript");
                         if (Fc.isNotBlank(transcript)) {
                             log.debug("[DashScope-ASR] 识别结果: {}", transcript);
-                            currentSession.MESSAGE.setLength(0);
-                            currentSession.MESSAGE.append(transcript);
+                            // 如果和打断配置匹配上了就说明是可以过滤的话语，直接不作为用户提出的问题
+                            if (currentSession.dataReference.get() != null) {
+                                boolean is = currentSession.dataReference.get().apply(transcript);
+                                if (is) {
+//                                    log.debug("[DashScope-ASR] 检测到可打断内容: {}", transcript);
+                                    currentSession.MESSAGE.setLength(0);
+                                    currentSession.MESSAGE.append(transcript);
+                                }
+                            } else {
+                                currentSession.MESSAGE.setLength(0);
+                                currentSession.MESSAGE.append(transcript);
+                            }
                         }
                         currentSession.statusReference.set(Status.COMPLETE);
                         currentSession.completionLatch.countDown();
@@ -255,7 +274,6 @@ public class DashScopeQwenAsrClient implements AsrClient {
         // 这三个引用由框架（AgiSupport）在返回 AsrResult 后赋值，用于控制识别行为
         AtomicBoolean started = new AtomicBoolean(false);
         AtomicReference<Consumer<Long>> noDataReference = new AtomicReference<>(null);
-        AtomicReference<Function<String, Boolean>> dataReference = new AtomicReference<>(null);
 
         CompletableFuture<String> future = CompletableFuture.supplyAsync(() -> {
             try {
@@ -288,21 +306,21 @@ public class DashScopeQwenAsrClient implements AsrClient {
                     }
 
                     if (!currentSession.MESSAGE.isEmpty()) {
-                        if (dataReference.get() != null) {
-                            // ── 持续返回模式 ──
-                            // 将当前积累的文本通过回调传出，然后继续识别
-                            Boolean is = dataReference.get().apply(currentSession.MESSAGE.toString());
-                            if (is) {
-                                futureSend.cancel(true);
-                                str = currentSession.MESSAGE.toString();
-                            }
-                            currentSession.MESSAGE.setLength(0);
-                        } else {
+//                        if (dataReference.get() != null) {
+//                            // ── 持续返回模式 ──
+//                            // 将当前积累的文本通过回调传出，然后继续识别
+//                            Boolean is = dataReference.get().apply(currentSession.MESSAGE.toString());
+//                            if (is) {
+//                                futureSend.cancel(true);
+//                                str = currentSession.MESSAGE.toString();
+//                            }
+//                            currentSession.MESSAGE.setLength(0);
+//                        } else {
                             futureSend.cancel(true);
                             // ── 单次识别模式 ──
                             str = currentSession.MESSAGE.toString();
                             currentSession.MESSAGE.setLength(0);
-                        }
+//                        }
                     } else {
                         // 尚无识别结果，通知框架当前已等待的时长（用于超时控制）
                         if (Fc.notNull(noDataReference.get())) {
@@ -357,7 +375,7 @@ public class DashScopeQwenAsrClient implements AsrClient {
             }
         });
 
-        return new AsrResult(future, started, dataReference, noDataReference);
+        return new AsrResult(future, started, currentSession.dataReference, noDataReference);
     }
 
     /**

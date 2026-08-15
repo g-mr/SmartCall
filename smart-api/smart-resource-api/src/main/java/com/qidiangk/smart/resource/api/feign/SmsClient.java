@@ -1,5 +1,6 @@
 package com.qidiangk.smart.resource.api.feign;
 
+import com.qidiangk.smart.resource.api.dto.SmsRequestSingleDTO;
 import com.qidiangk.smart.resource.api.dto.SmsValidateDTO;
 import com.qidiangk.smart.resource.api.dto.ValidateDTO;
 import org.springframework.cloud.openfeign.FeignClient;
@@ -34,4 +35,13 @@ public interface SmsClient {
      **/
     @PostMapping(value = "/validate",produces =  MediaType.APPLICATION_JSON_VALUE)
 	R<Boolean> validate(@RequestBody ValidateDTO validateDTO);
+
+    /**
+     * 发送短信
+     *
+     * @author mr.g
+     * @param smsRequestSingleDTO 参数
+     **/
+    @PostMapping(value = "/sendSingle",produces =  MediaType.APPLICATION_JSON_VALUE)
+    R<Boolean> sendSingle(@RequestBody SmsRequestSingleDTO smsRequestSingleDTO);
 }

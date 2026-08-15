@@ -5,6 +5,7 @@ import cn.hutool.core.thread.ThreadUtil;
 import com.alibaba.dashscope.audio.asr.recognition.Recognition;
 import com.alibaba.dashscope.audio.asr.recognition.RecognitionParam;
 import com.alibaba.dashscope.audio.asr.recognition.RecognitionResult;
+import com.alibaba.dashscope.audio.asr.recognition.timestamp.Sentence;
 import com.alibaba.dashscope.common.ResultCallback;
 import com.alibaba.dashscope.utils.Constants;
 import com.qidiangk.smart.aster.tripartite.property.DashScopeProperty;
@@ -17,6 +18,8 @@ import java.io.IOException;
 import java.io.PipedInputStream;
 import java.nio.ByteBuffer;
 import java.util.Arrays;
+import java.util.Set;
+import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.Semaphore;
@@ -96,17 +99,44 @@ public class DashScopeFunAsrClient implements AsrClient {
         /** 错误信息（供外部日志/异常使用） */
         final AtomicReference<String> errorMessageRef = new AtomicReference<>();
 
+        final AtomicReference<Function<String, Boolean>> dataReference = new AtomicReference<>(null);
+
+        /** 已匹配成功的词语集合，匹配后永久跳过，不再重复执行 apply */
+        final Set<String> matchedWords = ConcurrentHashMap.newKeySet();
+
+
         // 设置识别回调（运行在 SDK 内部线程），只操作本次 Session 的状态
         final ResultCallback<RecognitionResult> callback = new ResultCallback<RecognitionResult>() {
 
             @Override
             public void onEvent(RecognitionResult result) {
-                statusReference.set(Status.RUN);
+
                 lastTimeReference.set(System.currentTimeMillis());
+
+                if (dataReference.get() != null) {
+                    Sentence sentence = result.getSentence();
+                    if (Fc.isNotEmpty(sentence.getWords())) {
+                        sentence.getWords().forEach(word -> {
+                            log.debug("[DashScope-FunASR] 识别词: {}", word.getText());
+                            if (Fc.isNotBlank(word.getText()) && !matchedWords.contains(word.getText())) {
+                                boolean is = dataReference.get().apply(word.getText());
+                                // 匹配成功，加入集合，后续不再重复执行 apply
+                                matchedWords.add(word.getText());
+                                if (is) {
+                                    statusReference.set(Status.RUN);
+                                }
+                            }
+                        });
+
+                    }
+                } else {
+                    statusReference.set(Status.RUN);
+                }
+
                 // VAD 断句：只在句子结束时才追加到结果缓冲区
                 if (result.isSentenceEnd()) {
                     String text = result.getSentence().getText();
-                    if (Fc.isNotBlank(text)) {
+                    if (Fc.isNotBlank(text) && (dataReference.get() == null || dataReference.get().apply(text))) {
                         log.debug("[DashScope-FunASR] 句子结束，识别文本: {}", text);
                         message.append(text);
                         completionLatch.countDown();
@@ -210,7 +240,7 @@ public class DashScopeFunAsrClient implements AsrClient {
         // 这三个引用由框架（AgiSupport）在返回 AsrResult 后赋值，用于控制识别行为
         AtomicBoolean started = new AtomicBoolean(false);
         AtomicReference<Consumer<Long>> noDataReference = new AtomicReference<>(null);
-        AtomicReference<Function<String, Boolean>> dataReference = new AtomicReference<>(null);
+//        AtomicReference<Function<String, Boolean>> dataReference = new AtomicReference<>(null);
 
         CompletableFuture<String> future = CompletableFuture.supplyAsync(() -> {
 
@@ -245,19 +275,19 @@ public class DashScopeFunAsrClient implements AsrClient {
                     }
 
                     if (!currentSession.message.isEmpty()) {
-                        if (dataReference.get() != null) {
-                            // ── 持续返回模式 ──
-                            // 将当前积累的文本通过回调传出，然后继续识别
-                            dataReference.get().apply(currentSession.message.toString());
-                            currentSession.message.setLength(0);
-
-                        } else {
+//                        if (dataReference.get() != null) {
+//                            // ── 持续返回模式 ──
+//                            // 将当前积累的文本通过回调传出，然后继续识别
+//                            dataReference.get().apply(currentSession.message.toString());
+//                            currentSession.message.setLength(0);
+//
+//                        } else {
                             futureSend.cancel(true);
 
                             str = currentSession.message.toString();
                             currentSession.message.setLength(0);
-                        }
-                    } else {
+//                        }
+//                    } else {
                         // 尚无识别结果，通知框架当前已等待的时长（用于超时控制）
                         if (Fc.notNull(noDataReference.get())) {
                             noDataReference.get().accept(DateUtil.spendMs(currentSession.lastTimeReference.get()));
@@ -302,7 +332,7 @@ public class DashScopeFunAsrClient implements AsrClient {
             }
         });
 
-        return new AsrResult(future, started, dataReference, noDataReference);
+        return new AsrResult(future, started, currentSession.dataReference, noDataReference);
     }
 
     /**

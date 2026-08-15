@@ -43,7 +43,7 @@ public class CoreUserDao extends JpowerServiceImpl<CoreUserMapper, CoreUser> imp
 		if (Fc.notNull(userVo.getOrgId())) {
         	userVo.setOrgName(SystemCache.getOrgName(userVo.getOrgId()));
 		}
-		if (Fc.isEmpty(userVo.getRoleIds())) {
+		if (Fc.isNotEmpty(userVo.getRoleIds())) {
         	userVo.setRoleName(Fc.join(SystemCache.getRoleNameByIds(Fc.toLongList(userVo.getRoleIds()))," | "));
 		}
     }

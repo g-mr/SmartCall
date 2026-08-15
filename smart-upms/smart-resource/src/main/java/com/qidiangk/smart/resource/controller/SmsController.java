@@ -3,6 +3,7 @@ package com.qidiangk.smart.resource.controller;
 import com.github.xiaoymin.knife4j.annotations.Ignore;
 import com.qidiangk.smart.common.validated.group.Validation;
 import com.qidiangk.smart.resource.dbs.entity.ResourceSms;
+import com.qidiangk.smart.resource.pojo.SmsSelectVO;
 import com.qidiangk.smart.resource.pojo.SmsSendVO;
 import com.qidiangk.smart.resource.service.ResourceSmsService;
 import com.qidiangk.smart.resource.service.sms.SmsBuilder;
@@ -28,6 +29,7 @@ import top.jpower.core.util.rsp.Pg;
 import top.jpower.core.util.rsp.R;
 import top.jpower.core.util.utils.Fc;
 
+import java.util.List;
 import java.util.Map;
 
 import static com.qidiangk.smart.common.constants.ServiceCodeConstants.CODE_EXIST;
@@ -109,6 +111,16 @@ public class SmsController extends BaseController {
     public R<Boolean> test(@NotNull(message = "请求体不可为空") @Valid @RequestBody SmsSendVO smsSendVO){
         smsBuilder.getTemplate(smsSendVO.getCodeName()).sendSingleThrow(smsSendVO.getTemplateParams(), smsSendVO.getPhone());
         return R.ok();
+    }
+
+    @Function(value = "短信下拉",menus = {
+        @Menu(client = "admin",menuCode = "CALL_ROUTER",btnCode = "CALL_ROUTER_CONFIG",code = "CALL_ROUTER_SMS_SELECT", type = Menu.TYPE.INTERFACE)
+    })
+    @Operation(summary = "短信下拉")
+    @GetMapping(value = "/select", produces = APPLICATION_JSON_VALUE)
+    public R<List<SmsSelectVO>> select(){
+        return R.data(resourceSmsService.listAs(Wrappers.getQueryWrapper()
+                .select(ResourceSms::getCode, ResourceSms::getName, ResourceSms::getParameters), SmsSelectVO.class));
     }
 
 }

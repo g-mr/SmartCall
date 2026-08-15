@@ -30,12 +30,13 @@ public class CoreRoleFunctionDao extends JpowerServiceImpl<CoreRoleFunctionMappe
      **/
     public Boolean saveFunctions(List<Long> functionIds, Long roleId) {
         List<CoreRoleFunction> roleFunctions = new ArrayList<>();
-        functionIds.forEach(functionId -> {
-			CoreRoleFunction roleFunction = new CoreRoleFunction();
+        functionIds.stream().distinct().toList().forEach(functionId -> {
+            CoreRoleFunction roleFunction = new CoreRoleFunction();
             roleFunction.setFunctionId(functionId);
             roleFunction.setRoleId(roleId);
             roleFunctions.add(roleFunction);
         });
+
         return super.saveBatch(roleFunctions);
     }
 

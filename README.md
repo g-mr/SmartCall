@@ -77,6 +77,7 @@
     - 📂 **子流程调用（Child）** — 流程模块化复用，降低编排复杂度
     - 📌 **变量赋值（Variable）** — 全局变量动态管理，支撑流程间数据传递
     - 📴 **挂断（Hangup）** — 支持挂断前播放结束语
+    - 📩 **短信发送（SMS）** — 支持验证码、通知类短信发送，通过短信模板编码 `smsCode` 指定模板，手机号与模板参数支持 SpEL 表达式动态取值，异步发送不阻塞流程，适用于身份核验、业务通知、通话后短信触达等场景
 - **在线调试工具** — 内置 HTTP 接口测试器、脚本语法校验器（JavaScript / Groovy Lint），流程节点即编即测
 
 ### 🔐 企业级架构基座
@@ -238,7 +239,7 @@ cd SmartAster
 mvn clean package -DskipTests
 
 # 4. 启动 BootStartApplication
-java -jar smart-boot/target/smart-boot.jar
+java -jar smart-boot/target/smart-boot-exec.jar
 ```
 
 > 单体模式无需 Nacos / Gateway，直接访问 `http://localhost:9999` 即可

@@ -77,6 +77,7 @@ Whether for e-commerce after-sales support, financial debt collection, education
     - 📂 **Sub-flow Invocation (Child)** — Modular flow reuse to reduce orchestration complexity
     - 📌 **Variable Assignment (Variable)** — Dynamic global variable management for inter-flow data passing
     - 📴 **Hangup (Hangup)** — Supports playing a closing message before disconnection
+    - 📩 **SMS Sending (SMS)** — Sends verification code and notification SMS via SMS template code (`smsCode`), with phone number and template parameters dynamically evaluated by SpEL expressions; executed asynchronously without blocking the flow, ideal for identity verification, business notifications, and post-call SMS follow-up scenarios
 - **Online Debugging Tools** — Built-in HTTP API tester and script syntax validator (JavaScript / Groovy Lint) for instant node testing during flow editing
 
 ### 🔐 Enterprise-Grade Architecture Foundation
@@ -238,7 +239,7 @@ cd SmartAster
 mvn clean package -DskipTests
 
 # 4. Start BootStartApplication
-java -jar smart-boot/target/smart-boot.jar
+java -jar smart-boot/target/smart-boot-exec.jar
 ```
 
 > Standalone mode requires no Nacos / Gateway — simply access `http://localhost:9999` directly

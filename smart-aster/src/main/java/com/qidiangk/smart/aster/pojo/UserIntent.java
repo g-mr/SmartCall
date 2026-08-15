@@ -77,7 +77,8 @@ public class UserIntent implements Serializable {
                     Node.ChildNodes.class,
                     Node.IntentionNode.class,
                     Node.ExtractNode.class,
-                    Node.HangupNode.class
+                    Node.HangupNode.class,
+                    Node.SmsNode.class,
             } // 列出所有子类
     )
     @JsonTypeInfo(
@@ -102,6 +103,7 @@ public class UserIntent implements Serializable {
             @JsonSubTypes.Type(value = Node.ChildNodes.class, name = ChildGranter.GRANT_TYPE),
             @JsonSubTypes.Type(value = Node.IntentionNode.class, name = IntentionGranter.GRANT_TYPE),
             @JsonSubTypes.Type(value = Node.ExtractNode.class, name = ExtractGranter.GRANT_TYPE),
+            @JsonSubTypes.Type(value = Node.SmsNode.class, name = SmsGranter.GRANT_TYPE),
     })
     @JsonIgnoreProperties(ignoreUnknown = true)
     public abstract static class Node implements Serializable {
@@ -611,6 +613,30 @@ public class UserIntent implements Serializable {
             @Schema(description = "提取信息, KEY=提取参数名，value=参数说明")
             @NotEmpty(message = "提取信息 不可为空")
             private Map<String, String> keys;
+
+            @NotBlank(message = "下一流程 不可为空;如果没用下一流程请填end")
+            @Schema(description = "下一流程CODE")
+            private String nextNode;
+
+            // 下面是前端需要的属性，不做任何校验
+            private JsonNode edge;
+
+        }
+
+        @Data
+        public static class SmsNode extends Node {
+
+            @NotBlank(message = "短信编码 不可为空")
+            @Schema(description = "短信编码")
+            private String smsCode;
+
+            @Schema(description = "手机号码 支持SPEL表达式")
+            @NotBlank(message = "手机号码 不可为空")
+            @SpEL(message = "手机号码 不是标准的SPEL表达式")
+            private String phone;
+
+            @Schema(description = "参数, 值支持SPEL表达式")
+            private Map<String,String> params;
 
             @NotBlank(message = "下一流程 不可为空;如果没用下一流程请填end")
             @Schema(description = "下一流程CODE")

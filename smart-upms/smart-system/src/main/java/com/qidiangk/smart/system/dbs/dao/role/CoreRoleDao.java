@@ -48,12 +48,12 @@ public class CoreRoleDao extends JpowerServiceImpl<CoreRoleMapper, CoreRole> {
 	public List<Tree<Long>> treeSelect() {
 		return super.tree(Wrappers.getTreeWrapper(CoreRole::getId, CoreRole::getParentId)
 				.select(CoreRole::getAlias, CoreRole::getName)
-				.where(q->{
-					if (!ShieldUtil.isRoot()){
-						List<Long> roleId = ShieldUtil.getUserRole();
-						q.in(CoreRole::getId, roleId).or(LambdaUtil.getFieldName(CoreRole::getAncestorId)+" regexp ?", Fc.join(roleId, StringPool.SPILT));
-					}
-				})
+                .where(q->{
+                    if (!ShieldUtil.isRoot()){
+                        List<Long> roleId = ShieldUtil.getUserRole();
+                        q.in(CoreRole::getId, roleId).or(LambdaUtil.getQueryColumn(CoreRole::getAncestorId).getName()+" regexp ?", Fc.join(roleId, StringPool.SPILT));
+                    }
+                })
 				.orderBy(CoreRole::getCreateTime).desc());
 	}
 

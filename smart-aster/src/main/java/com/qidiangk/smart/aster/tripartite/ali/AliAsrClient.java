@@ -3,6 +3,7 @@ package com.qidiangk.smart.aster.tripartite.ali;
 import cn.hutool.core.bean.copier.CopyOptions;
 import cn.hutool.core.date.DateUtil;
 import cn.hutool.core.thread.ThreadUtil;
+import cn.hutool.json.JSONUtil;
 import com.alibaba.nls.client.protocol.NlsClient;
 import com.alibaba.nls.client.protocol.asr.SpeechTranscriber;
 import com.alibaba.nls.client.protocol.asr.SpeechTranscriberListener;
@@ -43,6 +44,7 @@ public class AliAsrClient extends AliToken implements AsrClient {
     private final AtomicReference<Status> statusReference = new AtomicReference<>(Status.NOT_RUN);
     private final AtomicReference<Long> lastTimeReference = new AtomicReference<>(System.currentTimeMillis());
     private final StringBuffer MESSAGE = new StringBuffer();
+    AtomicReference<Function<String, Boolean>> dataReference = new AtomicReference<>(null);
 
     // 心跳线程
     private final ScheduledThreadPoolExecutor heartbeatFuture = new ScheduledThreadPoolExecutor(1);
@@ -131,8 +133,19 @@ public class AliAsrClient extends AliToken implements AsrClient {
             //识别出中间结果。仅当setEnableIntermediateResult为true时，才会返回该消息。
             @Override
             public void onTranscriptionResultChange(SpeechTranscriberResponse response) {
-                statusReference.set(Status.RUN);
-                lastTimeReference.set(System.currentTimeMillis());
+                log.info("[阿里云识别] 实时：{}", response.getTransSentenceText());
+                if (Fc.isNotBlank(response.getTransSentenceText())) {
+                    if (dataReference.get() != null) {
+                        boolean is = dataReference.get().apply(response.getTransSentenceText());
+                        if (is) {
+                            statusReference.set(Status.RUN);
+                            lastTimeReference.set(System.currentTimeMillis());
+                        }
+                    } else {
+                        statusReference.set(Status.RUN);
+                        lastTimeReference.set(System.currentTimeMillis());
+                    }
+                }
             }
 
             @Override
@@ -142,16 +155,31 @@ public class AliAsrClient extends AliToken implements AsrClient {
 
             @Override
             public void onSentenceBegin(SpeechTranscriberResponse response) {
-                statusReference.set(Status.RUN);
-                lastTimeReference.set(System.currentTimeMillis());
+                if (dataReference.get() == null || !aliProperty.getAsrOption().isEnableIntermediateResult()) {
+                    statusReference.set(Status.RUN);
+                    lastTimeReference.set(System.currentTimeMillis());
+                }
             }
 
             //识别出一句话。服务端会智能断句，当识别到一句话结束时会返回此消息。
             @Override
             public void onSentenceEnd(SpeechTranscriberResponse response) {
-                statusReference.set(Status.RUN);
-                lastTimeReference.set(System.currentTimeMillis());
-                MESSAGE.append(response.getTransSentenceText());
+                log.info("[阿里云识别] 结束：{}", response.getTransSentenceText());
+
+                if (Fc.isNotBlank(response.getTransSentenceText())) {
+                    if (dataReference.get() != null) {
+                        boolean is = dataReference.get().apply(response.getTransSentenceText());
+                        if (is) {
+                            statusReference.set(Status.RUN);
+                            lastTimeReference.set(System.currentTimeMillis());
+                            MESSAGE.append(response.getTransSentenceText());
+                        }
+                    } else {
+                        statusReference.set(Status.RUN);
+                        lastTimeReference.set(System.currentTimeMillis());
+                        MESSAGE.append(response.getTransSentenceText());
+                    }
+                }
             }
 
             //识别完毕
@@ -190,7 +218,7 @@ public class AliAsrClient extends AliToken implements AsrClient {
 
         AtomicBoolean started = new AtomicBoolean(false);
         AtomicReference<Consumer<Long>> noDataReference = new AtomicReference<>(null);
-        AtomicReference<Function<String, Boolean>> dataReference = new AtomicReference<>(null);
+        dataReference.set(null);
 
         CompletableFuture<String> future = CompletableFuture.supplyAsync(() -> {
             try {
@@ -221,12 +249,12 @@ public class AliAsrClient extends AliToken implements AsrClient {
                         started.set(true);
                     }
 
-                    if (MESSAGE.length() > 0){
-                        if (dataReference.get() != null){
-                            // 持续返回结果
-                            dataReference.get().apply(MESSAGE.toString());
-                            MESSAGE.setLength(0);
-                        } else {
+                    if (!MESSAGE.isEmpty()){
+//                        if (dataReference.get() != null){
+//                            // 持续返回结果
+//                            dataReference.get().apply(MESSAGE.toString());
+//                            MESSAGE.setLength(0);
+//                        } else {
                             // 检测到识别出来的结构立马停止识别
                             transcriber.stop();
                             pipedInput.close();
@@ -234,7 +262,7 @@ public class AliAsrClient extends AliToken implements AsrClient {
 
                             str = MESSAGE.toString();
                             MESSAGE.setLength(0);
-                        }
+//                        }
                     } else {
                         if (Fc.notNull(noDataReference.get())) {
                             noDataReference.get().accept(DateUtil.spendMs(lastTimeReference.get()));

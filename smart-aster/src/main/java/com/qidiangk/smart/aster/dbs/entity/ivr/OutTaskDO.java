@@ -91,6 +91,19 @@ public class OutTaskDO extends TenantEntity {
     private List<Integer> weeks;
 
     /**
+     * 周六日是否单独设置时间
+     */
+    @Schema(description = "周六日是否单独设置时间")
+    private Boolean isWeekend;
+
+    /**
+     * 周六日拨打时间
+     */
+    @Column(typeHandler = StringListTypeHandler.class)
+    @Schema(description = "周六日拨打时间")
+    private List<String> weekendTimes;
+
+    /**
      * 并发机器人数量，即同时外呼的最大通道数，对应 Asterisk 中的最大并发呼叫数。
      */
     @Schema(description = "并发机器人数量")

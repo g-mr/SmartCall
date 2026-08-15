@@ -21,7 +21,7 @@ public class OutTaskDao extends JpowerServiceImpl<OutTaskMapper, OutTaskDO> {
 
     public List<OutTaskDO> listIdTime(){
         return getMapper().selectListIdTimes(Wrappers.getQueryWrapper()
-                .select(OutTaskDO::getId, OutTaskDO::getTimes, OutTaskDO::getWeeks)
+                .select(OutTaskDO::getId, OutTaskDO::getTimes, OutTaskDO::getWeeks, OutTaskDO::getWeekendTimes, OutTaskDO::getIsWeekend)
                 .eq(OutTaskDO::getStatus, TaskStatusEnum.ENABLE.getStatus())
                 .and(QueryMethods.exists(QueryMethods.selectOne().from(OutTaskCallDO.class).where(OutTaskCallDO::getTaskId).eq(OutTaskDO::getId)
                         .and(and -> {
