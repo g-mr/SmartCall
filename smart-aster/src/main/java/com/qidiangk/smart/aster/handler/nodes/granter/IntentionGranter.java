@@ -4,7 +4,6 @@ import cn.hutool.core.date.DateUtil;
 import cn.hutool.core.date.TimeInterval;
 import cn.hutool.core.exceptions.ExceptionUtil;
 import cn.hutool.core.text.StrPool;
-import cn.hutool.core.thread.ThreadUtil;
 import cn.hutool.core.util.StrUtil;
 import com.qidiangk.smart.aster.handler.nodes.NodeContext;
 import com.qidiangk.smart.aster.handler.nodes.NodeGranter;
@@ -13,7 +12,6 @@ import com.qidiangk.smart.aster.pojo.UserIntent;
 import jakarta.validation.constraints.NotNull;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
-import org.asteriskjava.fastagi.AgiHangupException;
 import org.springframework.ai.converter.BeanOutputConverter;
 import org.springframework.expression.spel.standard.SpelExpressionParser;
 import org.springframework.lang.NonNull;
@@ -30,8 +28,6 @@ import java.util.concurrent.ConcurrentHashMap;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 import java.util.stream.Collectors;
-
-import static com.qidiangk.smart.aster.constants.ConstantUtil.MUSIC;
 
 /**
  * 意图判断
@@ -115,20 +111,6 @@ public class IntentionGranter implements NodeGranter<UserIntent.Node.IntentionNo
         }
 
         try {
-
-            // 播放等待音乐
-            try {
-                if (node.getPlayMusic()) {
-                    if (Fc.isNotBlank(node.getMusicPrompt())){
-                        nodeContext.getSupport().streamFile(node.getMusicPrompt(), false);
-                    }
-                    nodeContext.getSupport().playMusicOnHold(MUSIC);
-                }
-
-            } catch (AgiHangupException hangupException){
-                ThreadUtil.interrupt(Thread.currentThread(), false);
-                return NodeResult.builder().nextId("end").result(OTHER_CODE).build();
-            }
 
             // 请求大模型
             Intention intent = chatClients.client()

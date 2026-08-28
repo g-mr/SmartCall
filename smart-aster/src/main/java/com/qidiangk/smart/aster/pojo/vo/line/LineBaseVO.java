@@ -115,8 +115,12 @@ public class LineBaseVO {
      */
     @Schema(description = "是否解析域名")
     private Boolean srvLookups;
+
     @Schema(description = "路由ID")
     private Long routeId;
+
+    @Schema(description = "智能体ID")
+    private Long agentId;
 
     @Schema(description = "变量")
     private String vars;

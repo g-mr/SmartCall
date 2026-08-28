@@ -33,7 +33,6 @@ public class AnswerGranter implements NodeGranter<UserIntent.Node.AnswerNode> {
 
     @Override
     public @NotNull NodeResult grant(NodeContext nodeContext, Object lastResult, UserIntent.Node.AnswerNode node) {
-
         String audio = "";
         if (Fc.isNotBlank(node.getJqrask())){
             Expression expression = parser.parseExpression(node.getJqrask());
@@ -55,7 +54,7 @@ public class AnswerGranter implements NodeGranter<UserIntent.Node.AnswerNode> {
             });
         }
 
-        String result = nodeContext.getSupport().radio(audio, node.getIsSave(), asrIdle, asrNoInterrupt);
+        String result = nodeContext.getSupport().radio(audio, asrIdle, asrNoInterrupt);
         return NodeResult.builder()
                 .nextId(node.getNextNode())
                 .result(ObjectUtil.defaultIfNull(result, StringPool.EMPTY))

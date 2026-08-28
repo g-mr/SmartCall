@@ -1,7 +1,6 @@
 package com.qidiangk.smart.aster.handler.service;
 
 import cn.hutool.core.codec.Base64;
-import cn.hutool.core.io.FileUtil;
 import cn.hutool.core.util.StrUtil;
 import cn.hutool.extra.spring.SpringUtil;
 import com.fasterxml.jackson.databind.ObjectMapper;
@@ -25,6 +24,7 @@ import java.util.Arrays;
 import java.util.List;
 import java.util.Optional;
 
+import static com.qidiangk.smart.aster.constants.VariableNameEnum.AGENT_ID;
 import static com.qidiangk.smart.aster.constants.VariableNameEnum.ROUTE_ID;
 
 /**
@@ -63,14 +63,17 @@ public class AgiSupportImpl extends AgiSupport {
                     return startNode;
                 }
             }
+        } else {
+            log.warn("没有找到路由ID，智能体ID=={}", super.getVariable(AGENT_ID.getName()));
         }
         return null;
     }
 
     @Override
-    protected void realtimeData(Boolean isBot, String filePath, String content) {
+    public void realtimeData(Boolean isBot, byte[] pcm, String content) {
 
         CallMessageTypeEnum typeEnum = CallMessageTypeEnum.of(isBot);
+
 
         // 传递实时会话
         try {
@@ -78,14 +81,14 @@ public class AgiSupportImpl extends AgiSupport {
                     .type(typeEnum.toValue())
                     .callId(getUniqueId())
                     .content(content)
-                    .recordBase64(Fc.isBlank(filePath) ? null : Base64.encode(FileUtil.readBytes(filePath)))
+                    .recordBase64(Base64.encode(pcm))
                     .build());
         } catch (Exception e) {
             log.error("实时会话传递失败===>>{}", e.getMessage());
         }
 
         // 保存实时会话
-        processService.realtimeMessage(getUniqueId(), content, filePath, typeEnum);
+        processService.saveMessage(getUniqueId(), content, pcm, typeEnum);
 
     }
 
@@ -97,7 +100,8 @@ public class AgiSupportImpl extends AgiSupport {
     @Override
     protected AsrClient initAsr() {
         if (getStartNode() == null) {
-            throw new RuntimeException("未在流程中查找到开始节点，请检查流程配置，流程=="+super.getVariable(ROUTE_ID.getName()));
+            log.warn("未在流程中查找到开始节点，请检查流程配置或者使用了智能体对话，流程=={}", super.getVariable(ROUTE_ID.getName()));
+            return null;
         }
 
         ObjectMapper objectMapper = SpringUtil.getBean(ObjectMapper.class);
@@ -125,7 +129,8 @@ public class AgiSupportImpl extends AgiSupport {
     @Override
     protected TtsClient initTts() {
         if (getStartNode() == null) {
-            throw new RuntimeException("未在流程中查找到开始节点，请检查流程配置，流程=="+super.getVariable(ROUTE_ID.getName()));
+            log.warn("未在流程中查找到开始节点，请检查流程配置或者使用了智能体对话，流程=={}", super.getVariable(ROUTE_ID.getName()));
+            return null;
         }
 
         ObjectMapper objectMapper = SpringUtil.getBean(ObjectMapper.class);

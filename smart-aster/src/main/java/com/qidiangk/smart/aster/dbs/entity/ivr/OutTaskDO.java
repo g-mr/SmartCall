@@ -110,11 +110,11 @@ public class OutTaskDO extends TenantEntity {
     private Integer robotNum;
 
     /**
-     * 呼出路由ID，关联路由表，决定呼叫使用的 dialplan 路由策略。
+     * 呼出模板ID
      */
-    @Schema(description = "呼出路由ID")
-    @NotNull(message = "呼出路由ID不能为空", groups = {Validation.Create.class, Validation.Update.class})
-    private Long routeId;
+    @Schema(description = "呼出模板ID")
+    @NotNull(message = "呼出模板ID不能为空", groups = {Validation.Create.class, Validation.Update.class})
+    private Long agentRouteId;
 
     /**
      * 外呼线路ID，关联线路表，指定使用的 SIP trunk 或 DAHDI 线路。

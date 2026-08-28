@@ -28,7 +28,7 @@ public class ReceivedGranter implements NodeGranter<UserIntent.Node.ReceivedNode
         Expression expression = parser.parseExpression(node.getJqrask());
         String audio = expression.getValue(nodeContext.getContext(), String.class);
 
-        String result = nodeContext.getSupport().received(audio, node.getEnd(), node.getIsSave());
+        String result = nodeContext.getSupport().received(audio, node.getEnd());
 
         return NodeResult.builder().nextId(node.getNextNode()).result(ObjectUtil.defaultIfNull(result, StringPool.EMPTY)).build();
     }

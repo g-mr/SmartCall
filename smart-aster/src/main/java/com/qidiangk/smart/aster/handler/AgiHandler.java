@@ -34,8 +34,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.concurrent.atomic.AtomicReference;
 
-import static com.qidiangk.smart.aster.constants.VariableNameEnum.PARAMS;
-import static com.qidiangk.smart.aster.constants.VariableNameEnum.ROUTE_ID;
+import static com.qidiangk.smart.aster.constants.VariableNameEnum.*;
 import static org.asteriskjava.live.QueueMemberState.DEVICE_NOT_INUSE;
 
 @Slf4j
@@ -69,11 +68,6 @@ public class AgiHandler extends AgiAbstractScript {
         EndpointsDO endpoint = endpointsDao.getById(endpointName);
 
         TenantBroker.runAs(endpoint.getTenantid(),tenantCode -> {
-            // 1=呼入 2=呼出
-            Integer type = Fc.toInt(agiSupport.getCallType(), CallRouteProcessEnum.INTEND.getValue());
-
-            String recordingPath = agiSupport.request().getParameter("path");
-            agiSupport.setVariable(VariableNameEnum.FILE_PATH.getName(), recordingPath);
 
             // 设置录音
             String file =  StrUtil.concat(true, asteriskProperties.getVoiceRootDir(), agiSupport.getPhone(), File.separator, "recording_", DateUtil.format(DateUtil.date(), "yyyyMMddHHmmss"),".wav");
@@ -83,57 +77,69 @@ public class AgiHandler extends AgiAbstractScript {
             agiSupport.mixMonitor(file);
             agiSupport.setVariable(VariableNameEnum.FILE_PATH.getName(), file);
 
+            // 接通电话
+            agiSupport.answer();
 
-            // 来电手机号存到全局变量
-            AgiContext.cache(agiSupport.channel()).put("recordingPath", file);
-            AgiContext.cache(agiSupport.channel()).put("callerNum", agiSupport.getPhone());
-            AgiContext.cache(agiSupport.channel()).put("timestart", DateUtil.date());
-            AgiContext.cache(agiSupport.channel()).put("callType", type);
-            AgiContext.cache(agiSupport.channel()).put("callId", agiSupport.getUniqueId());
+            // 先查看是否是智能体通话
+            String agentId = agiSupport.getVariable(AGENT_ID.getName());
+            if (Fc.isNotBlank(agentId)) {
+                processService.realtime(agentId, agiSupport);
+            } else {
+                // 1=呼入 2=呼出
+                Integer type = Fc.toInt(agiSupport.getCallType(), CallRouteProcessEnum.INTEND.getValue());
 
-            // TODO 关于在没有空闲坐席的情况下的处理逻辑合理的处理办法是应该放到TransferGranter里处理，配合页面配置来实现。目前为了快速上线暂时直接查所有坐席数量
-            Collection<AsteriskQueue> queues = asteriskServer.getQueues();
-            AtomicReference<Integer> kfNum = new AtomicReference<>(0);
-            queues.forEach(asteriskQueue->{
-                if (asteriskQueue != null && Fc.isNotEmpty(asteriskQueue.getMembers())) {
-                    kfNum.updateAndGet(v -> Math.toIntExact(v + asteriskQueue.getMembers().stream().filter(asteriskQueueMember -> {
-                        // 坐席没有使用并且不是暂停的就代表能接电话
-                        boolean is = DEVICE_NOT_INUSE.equals(asteriskQueueMember.getState()) && !asteriskQueueMember.isPaused();
-                        if (is) {
-                            return !processService.isPaused(asteriskQueue.getName(), asteriskQueueMember.getLocation());
-                        }
-                        return false;
-                    }).count()));
-                }
-            });
-            log.info("当前的坐席数量===>>{}", kfNum.get());
-            AgiContext.cache(agiSupport.channel()).put("kfNum", kfNum.get());
+                String recordingPath = agiSupport.request().getParameter("path");
+                agiSupport.setVariable(VariableNameEnum.FILE_PATH.getName(), recordingPath);
 
-            String paramsId = agiSupport.getVariable(PARAMS.getName());
-            Map<String, Object> params = redissonClient.<Map<String, Object>>getBucket("call:variable:"+paramsId).getAndDelete();
-            log.info("外呼初始参数===={}===>>{}", paramsId, params);
-            AgiContext.cache(agiSupport.channel()).put(PARAMS.getName(), params);
 
-            // 获取流程
-            Long routeId = Fc.toLong(agiSupport.getVariable(ROUTE_ID.getName()));
+                // 来电手机号存到全局变量
+                AgiContext.cache(agiSupport.channel()).put("recordingPath", file);
+                AgiContext.cache(agiSupport.channel()).put("callerNum", agiSupport.getPhone());
+                AgiContext.cache(agiSupport.channel()).put("timestart", DateUtil.date());
+                AgiContext.cache(agiSupport.channel()).put("callType", type);
+                AgiContext.cache(agiSupport.channel()).put("callId", agiSupport.getUniqueId());
 
-            if (Fc.notNull(routeId)) {
-                CallRouteProcessEnum callRouteProcessEnum = CallRouteProcessEnum.valueOf(type);
-                log.info("接受到来电==={},呼叫类型=={},呼叫路由={}", agiSupport.getPhone(), callRouteProcessEnum.getName(), routeId);
+                // TODO 关于在没有空闲坐席的情况下的处理逻辑合理的处理办法是应该放到TransferGranter里处理，配合页面配置来实现。目前为了快速上线暂时直接查所有坐席数量
+                Collection<AsteriskQueue> queues = asteriskServer.getQueues();
+                AtomicReference<Integer> kfNum = new AtomicReference<>(0);
+                queues.forEach(asteriskQueue->{
+                    if (asteriskQueue != null && Fc.isNotEmpty(asteriskQueue.getMembers())) {
+                        kfNum.updateAndGet(v -> Math.toIntExact(v + asteriskQueue.getMembers().stream().filter(asteriskQueueMember -> {
+                            // 坐席没有使用并且不是暂停的就代表能接电话
+                            boolean is = DEVICE_NOT_INUSE.equals(asteriskQueueMember.getState()) && !asteriskQueueMember.isPaused();
+                            if (is) {
+                                return !processService.isPaused(asteriskQueue.getName(), asteriskQueueMember.getLocation());
+                            }
+                            return false;
+                        }).count()));
+                    }
+                });
+                log.info("当前的坐席数量===>>{}", kfNum.get());
+                AgiContext.cache(agiSupport.channel()).put("kfNum", kfNum.get());
 
-                // 接通电话
-                agiSupport.answer();
+                String paramsId = agiSupport.getVariable(PARAMS.getName());
+                Map<String, Object> params = redissonClient.<Map<String, Object>>getBucket("call:variable:"+paramsId).getAndDelete();
+                log.info("外呼初始参数===={}===>>{}", paramsId, params);
+                AgiContext.cache(agiSupport.channel()).put(PARAMS.getName(), params);
 
-                if (processService.existsFlowById(routeId, callRouteProcessEnum)) {
-                    List<? extends UserIntent.Node> flowObj = processService.findCompleteFlow(routeId);
-                    ivrService.executeNode(agiSupport, flowObj);
+                // 获取流程
+                Long routeId = Fc.toLong(agiSupport.getVariable(ROUTE_ID.getName()));
+
+                if (Fc.notNull(routeId)) {
+                    CallRouteProcessEnum callRouteProcessEnum = CallRouteProcessEnum.valueOf(type);
+                    log.info("接受到来电==={},呼叫类型=={},呼叫路由={}", agiSupport.getPhone(), callRouteProcessEnum.getName(), routeId);
+
+                    if (processService.existsFlowById(routeId, callRouteProcessEnum)) {
+                        List<? extends UserIntent.Node> flowObj = processService.findCompleteFlow(routeId);
+                        ivrService.executeNode(agiSupport, flowObj);
+                    } else {
+                        log.warn("[{}]未查找到流程，电话直接挂断.......", agiSupport.getPhone());
+                        agiSupport.hangup();
+                    }
                 } else {
-                    log.warn("[{}]未查找到流程，电话直接挂断.......", agiSupport.getPhone());
+                    log.warn("[{}]{}未传递线路ID，电话直接挂断.......", agiSupport.getPhone(), agiSupport.channel().getName());
                     agiSupport.hangup();
                 }
-            } else {
-                log.warn("[{}]{}未传递线路ID，电话直接挂断.......", agiSupport.getPhone(), agiSupport.channel().getName());
-                agiSupport.hangup();
             }
         });
 

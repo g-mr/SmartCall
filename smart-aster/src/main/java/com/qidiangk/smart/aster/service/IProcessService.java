@@ -5,6 +5,7 @@ import com.qidiangk.smart.aster.constants.CallRouteProcessEnum;
 import com.qidiangk.smart.aster.dbs.entity.asterisk.EndpointsDO;
 import com.qidiangk.smart.aster.pojo.UserIntent;
 import com.qidiangk.smart.aster.pojo.dto.ActionDTO;
+import top.jpower.core.asterisk.agi.fastagi.support.AgiSupport;
 
 import java.util.List;
 
@@ -20,10 +21,10 @@ public interface IProcessService {
      *
      * @param uniqueId 唯一标识
      * @param content  内容
-     * @param filePath 文件路径
+     * @param pcm 文件流
      * @param typeEnum 消息类型
      */
-    void realtimeMessage(String uniqueId, String content, String filePath, CallMessageTypeEnum typeEnum);
+    void saveMessage(String uniqueId, String content, byte[] pcm, CallMessageTypeEnum typeEnum);
 
     boolean existsFlowById(Long routId, CallRouteProcessEnum processEnum);
 
@@ -47,4 +48,13 @@ public interface IProcessService {
      * @return 是否暂停
      */
     boolean isPaused(String queueName, String memberName);
+
+    /**
+     * 实时对话
+     *
+     * @param agentId    智能体ID
+     * @param agiSupport
+     * @author mr.g
+     **/
+    void realtime(String agentId, AgiSupport agiSupport);
 }

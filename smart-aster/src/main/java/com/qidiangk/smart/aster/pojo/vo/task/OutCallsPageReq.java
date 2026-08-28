@@ -23,7 +23,7 @@ public class OutCallsPageReq implements Serializable {
     @Schema(description = "任务状态：0-未开始，1-已开始，2-已结束")
     private Integer status;
 
-    @Schema(description = "路由ID")
-    private Long routeId;
+    @Schema(description = "呼叫模板ID")
+    private Long agentRouteId;
 
 }

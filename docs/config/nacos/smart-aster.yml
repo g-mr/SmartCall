@@ -20,11 +20,17 @@ jpower:
 
 logging:
   level:
+    org.asteriskjava.manager.util.EventAttributesHelper: error
     org.asteriskjava.manager: info
     org.asteriskjava: info
 
 asterisk:
   transport: transport-udp
+  media:
+    stream:
+      host: 127.0.0.1    # Asterisk 可访问的本服务地址（跨机部署必配）
+      port: 8091             # 监听端口
+      connect-timeout: 5000  # 会话建立超时(ms)
   ami:
     host: 127.0.0.1
     port: 5038
@@ -110,6 +116,47 @@ ivr:
         speech-rate: 1.0
         # 语调 [0.5, 2.0]，默认 1.0
         pitch-rate: 1.0
+  dashscope:
+    # DashScope API Key
+    api-key: ${spring.ai.dashscope.api-key}
+    # 自定义 WebSocket 地址（内网私有化部署时配置，留空使用官方地址）
+    # websocket-url: wss://dashscope.aliyuncs.com/api-ws/v1/realtime
+    asr-option:
+      # 模型
+      model: qwen3-asr-flash-realtime
+      # 音频格式：pcm（默认）/ wav
+      format: wav
+      # 采样率：8000（电话场景）
+      sample-rate: 8000
+      # VAD 断句静音时长（ms），200~6000，默认 800
+      max-end-silence: 800
+      # 音频源语言
+      language: zh
+      # VAD 噪音阈值
+      turn-detection-threshold: 0.8
+      ################################# 以下只有qwen类型模型生效
+      # 是否开启服务端 VAD 断句
+      enable-turn-detection: true
+      # 上下文文本/热词偏置，最大 10000 tokens
+      # corpus-text: ""
+      ################################# 以下只有fun类型模型生效
+      # 是否开启语义标点（根据语义自动断句加标点, 设置为true以后将不根据VAD来判断断句）
+      semantic-punctuation-enabled: false
+      # 自定义热词表 ID（对应 SDK 字段 phraseId），在 DashScope 控制台创建热词表后填入
+      # phrase-id: phrasexxx
+    tts-option:
+      # TTS 模型：CosyVoice 系列（cosyvoice-v3-flash 推荐）/ Qwen-TTS 系列（qwen3-tts-flash-realtime）
+      model: qwen3-tts-flash-realtime
+      # 音色：CosyVoice 常用 longanyang / longxiaochun；Qwen-TTS 常用 Cherry / Ethan
+      #      voice: Cherry
+      # 采样率：8000（电话场景）/ 24000（Qwen-TTS 默认）
+      sample-rate: 8000
+      # 音量 [0, 100]，默认 50
+      volume: 50
+      # 语速 [0.5, 2.0]，默认 1.0
+      speech-rate: 1.0
+      # 语调 [0.5, 2.0]，默认 1.0
+      pitch-rate: 1.0
   dianxin:
     asr-url: wss://openapi.teleagi.cn:443/aipaas/voice/v1/asr/fy
     tts-url: wss://openapi.teleagi.cn:443/aipaas/voice/v1/tts/supernaturalrt

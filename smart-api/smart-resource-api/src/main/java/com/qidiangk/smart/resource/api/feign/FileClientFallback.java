@@ -30,6 +30,19 @@ public class FileClientFallback implements FallbackFactory<FileClient> {
             }
 
             /**
+             * 保存文件
+             *
+             * @param file     文件流
+             * @param fileName 文件名
+             * @return R
+             * @author mr.g
+             **/
+            @Override
+            public R<Long> uploadByte(byte[] file, String fileName) {
+                return R.fail("上传服务器失败");
+            }
+
+            /**
              * 获取文件外链
              *
              * @param id

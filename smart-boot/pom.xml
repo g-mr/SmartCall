@@ -6,7 +6,7 @@
     <parent>
         <artifactId>smart-call</artifactId>
         <groupId>com.qidiangk.smart</groupId>
-        <version>1.0.3</version>
+        <version>1.0.4</version>
     </parent>
 
     <artifactId>smart-boot</artifactId>

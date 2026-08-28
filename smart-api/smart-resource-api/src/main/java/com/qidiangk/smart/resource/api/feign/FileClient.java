@@ -41,6 +41,16 @@ public interface FileClient {
     R<Long> uploadFile(@RequestPart("file") File file);
 
     /**
+     * 保存文件
+     * @author mr.g
+     * @param file 文件流
+     * @param fileName 文件名
+     * @return R
+     **/
+    @PostMapping(value = "/uploadByte",consumes = MediaType.MULTIPART_FORM_DATA_VALUE, produces = MediaType.APPLICATION_PROBLEM_JSON_VALUE)
+    R<Long> uploadByte(@RequestPart("file") byte[] file, @RequestParam("fileName") String fileName);
+
+    /**
      * 获取文件外链
      * @author mr.g
      * @param id

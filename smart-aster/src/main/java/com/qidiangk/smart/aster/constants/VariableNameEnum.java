@@ -25,6 +25,10 @@ public enum VariableNameEnum {
      */
     ROUTE_ID("routeId"),
     /**
+     * 智能体ID
+     */
+    AGENT_ID("agentId"),
+    /**
      * 线路ID
      */
     LINE_ID("lineId"),

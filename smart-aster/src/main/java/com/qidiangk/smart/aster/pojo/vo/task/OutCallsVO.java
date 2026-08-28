@@ -88,6 +88,11 @@ public class OutCallsVO implements Serializable {
      */
     @Schema(description = "路由名称")
     private String routeName;
+    /**
+     * 路由名称
+     */
+    @Schema(description = "智能体名称")
+    private String agentName;
 
     @Schema(description = "外呼线路")
     private String lineCallerid;

@@ -44,7 +44,7 @@ public class TransferGranter implements NodeGranter<UserIntent.Node.TransferNode
     @Override
     public @NotNull NodeResult grant(NodeContext nodeContext, Object lastResult, UserIntent.Node.TransferNode node) {
         if (Fc.isNotBlank(node.getStartAnswer())){
-            nodeContext.getSupport().streamFile(node.getStartAnswer(), false);
+            nodeContext.getSupport().playback(node.getStartAnswer());
         }
 
         // 生成转人工以后的录音文件
@@ -57,6 +57,8 @@ public class TransferGranter implements NodeGranter<UserIntent.Node.TransferNode
             return name.replace("transfer-", "").replace(".wav", "");
         }).filter(Fc::notNull).filter(StrUtil::isNumeric).map(Fc::toInt).filter(Objects::nonNull).max(Integer::compareTo).orElse(0);
         String transferFile = dir + "transfer-"+(index+1)+".wav";
+
+
         String monitorId = nodeContext.getSupport().mixMonitor(transferFile);
 
         // 执行转接
@@ -76,7 +78,7 @@ public class TransferGranter implements NodeGranter<UserIntent.Node.TransferNode
             nodeContext.getSupport().setVariable(VariableNameEnum.TRANSFER_FILE.getName(), transferFile);
 
             // 保存会话记录
-            processService.realtimeMessage(nodeContext.getSupport().getUniqueId(), "转接人工：成功", transferFile, CallMessageTypeEnum.TRANSFER);
+            processService.saveMessage(nodeContext.getSupport().getUniqueId(), "转接人工：成功", FileUtil.readBytes(transferFile), CallMessageTypeEnum.TRANSFER);
 
             return NodeResult.builder()
                     .result(Fc.isBlank(node.getThrough().getResult()) ? null : resultIfNull(parser.parseExpression(node.getThrough().getResult()).getValue(nodeContext.getContext())))
@@ -84,7 +86,7 @@ public class TransferGranter implements NodeGranter<UserIntent.Node.TransferNode
                     .build();
         } else {
             // 保存会话记录
-            processService.realtimeMessage(nodeContext.getSupport().getUniqueId(), "转接人工：失败", null, CallMessageTypeEnum.TRANSFER);
+            processService.saveMessage(nodeContext.getSupport().getUniqueId(), "转接人工：失败", null, CallMessageTypeEnum.TRANSFER);
 
             // 转接失败，比如没人接，就删除录音文件
             FileUtil.del(transferFile);

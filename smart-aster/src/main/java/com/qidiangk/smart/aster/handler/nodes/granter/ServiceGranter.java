@@ -18,14 +18,11 @@ import jakarta.validation.constraints.NotNull;
 import jodd.util.StringPool;
 import lombok.extern.slf4j.Slf4j;
 import org.apache.commons.text.StringSubstitutor;
-import org.asteriskjava.fastagi.AgiException;
 import org.springframework.stereotype.Component;
 import top.jpower.core.util.utils.Fc;
 
 import java.util.List;
 import java.util.Map;
-
-import static com.qidiangk.smart.aster.constants.ConstantUtil.MUSIC;
 
 /**
  * 服务调用
@@ -70,13 +67,8 @@ public class ServiceGranter implements NodeGranter<UserIntent.Node.ServiceNode> 
             }
         }
 
-        if (node.getPlayMusic()){
-            try {
-                nodeContext.getSupport().streamFile("请稍等,现在为您查询", false);
-                nodeContext.getSupport().playMusicOnHold(MUSIC);
-            } catch (AgiException e) {
-                log.error("播放音乐失败=={}", ExceptionUtil.stacktraceToString(e));
-            }
+        if (Fc.isNotBlank(node.getPlayWait())){
+            nodeContext.getSupport().playback(node.getPlayWait());
         }
 
         String url = formatParams(node.getUrl(), nodeContext.getParams());
@@ -100,7 +92,6 @@ public class ServiceGranter implements NodeGranter<UserIntent.Node.ServiceNode> 
                     .build();
         } catch (Exception e){
             log.error("接口请求异常=={}", ExceptionUtil.stacktraceToString(e));
-            nodeContext.getSupport().streamFile("接口请求异常", false);
             return NodeResult.builder().nextId("end").build();
         }
     }

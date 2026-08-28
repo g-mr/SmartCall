@@ -23,7 +23,7 @@ public class HangupGranter implements NodeGranter<UserIntent.Node.HangupNode> {
     @Override
     public @NotNull NodeResult grant(NodeContext nodeContext, Object lastResult, UserIntent.Node.HangupNode node) {
         if (Fc.isNotBlank(node.getMessage())){
-            nodeContext.getSupport().streamFile(node.getMessage(), false);
+            nodeContext.getSupport().playback(node.getMessage());
         }
         nodeContext.getSupport().hangup();
         return NodeResult.builder().nextId(node.getNextNode()).build();

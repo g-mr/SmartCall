@@ -3,7 +3,7 @@ package com.qidiangk.smart.maxkb.service.impl;
 import com.qidiangk.smart.maxkb.client.AgentClient;
 import com.qidiangk.smart.maxkb.client.po.AgentSearchBO;
 import com.qidiangk.smart.maxkb.pojo.vo.SelectVO;
-import com.qidiangk.smart.maxkb.service.IAgentService;
+import com.qidiangk.smart.maxkb.service.IRobotService;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
 
@@ -16,7 +16,7 @@ import java.util.List;
  */
 @Service
 @RequiredArgsConstructor
-public class AgentServiceImpl implements IAgentService {
+public class RobotServiceImpl implements IRobotService {
 
     private final AgentClient agentClient;
 

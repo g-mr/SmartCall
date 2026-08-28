@@ -262,6 +262,11 @@ mybatis-flex:
 
 asterisk:
   transport: transport-udp
+  media:
+    stream:
+      host: ${ASTERISK_MEDIA_HOST:127.0.0.1}    # Asterisk 可访问的本服务地址（跨机部署必配）
+      port: ${ASTERISK_MEDIA_HOST:8091}             # 监听端口
+      connect-timeout: 5000  # 会话建立超时(ms)
   ami:
     host: ${ASTERISK_AMI_HOST:127.0.0.1}
     port: ${ASTERISK_AMI_PORT:5038}

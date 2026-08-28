@@ -1,6 +1,6 @@
 services:
   smartaster:
-    image: docker.qidiangk.com/smartaster/smart-boot:1.0.1
+    image: docker.qidiangk.com/smartaster/smart-boot:1.0.4
     container_name: smartaster
     restart: always
     extra_hosts:
@@ -26,6 +26,8 @@ services:
       - JPOWER_FILE_SERVER_PATH=/data/file/
     ports:
       - "9999:9999"
+      - "4573:4573"
+      - "8091:8091"
 
 volumes:
   smart_voice_data:

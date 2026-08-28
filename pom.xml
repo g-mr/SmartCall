@@ -6,7 +6,7 @@
 
     <groupId>com.qidiangk.smart</groupId>
     <artifactId>smart-call</artifactId>
-    <version>1.0.3</version>
+    <version>1.0.4</version>
     <packaging>pom</packaging>
 
     <name>SmartCall</name>
@@ -19,7 +19,7 @@
         <java.version>17</java.version>
         <maven.compiler.source>${java.version}</maven.compiler.source>
         <maven.compiler.target>${java.version}</maven.compiler.target>
-        <top.jpower.version>3.0.3</top.jpower.version>
+        <top.jpower.version>3.0.4</top.jpower.version>
 
         <maven-compiler-plugin.version>3.14.1</maven-compiler-plugin.version>
         <maven-resources.version>3.4.0</maven-resources.version>

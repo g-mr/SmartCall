@@ -45,7 +45,7 @@ public class CallInfoDO extends TenantEntity {
     @Schema(description = "当分机呼出时分机号、呼入分机时候的分机号、内部通话的被叫、转人工时的最后一个坐席")
     private String extension;
 
-    @Schema(description = "路由IVRID")
+    @Schema(description = "智能体ID/IVR路由ID")
     private Long ivrId;
 
     @Schema(description = "是否转人工")

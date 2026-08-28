@@ -9,7 +9,7 @@ import java.util.List;
  *
  * @author mr.g
  */
-public interface IAgentService {
+public interface IRobotService {
 
     List<SelectVO> select();
 

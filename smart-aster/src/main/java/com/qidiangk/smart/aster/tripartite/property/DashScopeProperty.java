@@ -46,6 +46,7 @@ public class DashScopeProperty implements Serializable {
      */
     private TtsOption ttsOption = new TtsOption();
 
+
     @Data
     public static class AsrOption implements Serializable {
 
@@ -198,4 +199,5 @@ public class DashScopeProperty implements Serializable {
         private Float pitchRate = 1.0f;
 
     }
+
 }

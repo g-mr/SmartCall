@@ -18,5 +18,13 @@ public interface DictTypeConstants {
      **/
     String OUT_CALLS_STATUS = "OUT_CALLS_STATUS";
     String CALL_STATE = "CALL_STATE";
+    /**
+     * 模型厂商
+     **/
+    String MODEL_PROVIDER = "MODEL_PROVIDER";
+    /**
+     * 请求方式
+     **/
+    String REQUEST_METHODE = "REQUEST_METHODE";
 
 }

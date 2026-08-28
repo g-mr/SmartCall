@@ -30,11 +30,11 @@ public class SayGranter implements NodeGranter<UserIntent.Node.SayNode> {
 
         Expression expression = parser.parseExpression(node.getPlay());
         String play = expression.getValue(nodeContext.getContext(), String.class);
-        nodeContext.getSupport().streamFile(play, node.getInterrupt(), node.getIsSave());
+        nodeContext.getSupport().playback(play);
         nodeContext.put(IVR_LAST_MSG, play);
 
         NodeResult.NodeResultBuilder builder = NodeResult.builder().nextId(node.getNextNode());
-        if (Fc.isBlank(node.getResult())){
+        if (Fc.isBlank(node.getResult())) {
             return builder.build();
         }
         return builder.result(ObjectUtil.defaultIfNull(parser.parseExpression(node.getResult()).getValue(nodeContext.getContext(), String.class), StringPool.EMPTY)).build();

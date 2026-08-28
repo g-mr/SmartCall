@@ -1,7 +1,7 @@
 package com.qidiangk.smart.maxkb.controller;
 
 import com.qidiangk.smart.maxkb.pojo.vo.SelectVO;
-import com.qidiangk.smart.maxkb.service.IAgentService;
+import com.qidiangk.smart.maxkb.service.IRobotService;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import lombok.RequiredArgsConstructor;
@@ -20,11 +20,11 @@ import java.util.List;
  */
 @Tag(name = "智能体")
 @RestController
-@RequestMapping("/agent")
+@RequestMapping("/robot")
 @RequiredArgsConstructor
-public class AgentController extends BaseController {
+public class RobotController extends BaseController {
 
-    private final IAgentService agentService;
+    private final IRobotService agentService;
 
     @GetMapping("select")
     @Operation(summary = "下拉列表")

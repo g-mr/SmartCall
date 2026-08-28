@@ -11,6 +11,7 @@ import org.springframework.http.MediaType;
 import org.springframework.web.bind.annotation.*;
 import top.jpower.core.util.rsp.R;
 import top.jpower.core.util.utils.BeanUtil;
+import top.jpower.core.util.utils.Fc;
 import top.jpower.core.util.utils.FileUtil;
 
 import java.io.File;
@@ -49,6 +50,15 @@ public class FileClientController implements FileClient {
         ResourceFile coreFile = operateBuilder
                 .getBuilder(null)
                 .upload(FileUtil.readBytes(file), file.getName(), file.length(), null);
+        return R.data(coreFile.getId());
+    }
+
+    @Override
+    @PostMapping(value = "/uploadByte",consumes = MediaType.MULTIPART_FORM_DATA_VALUE,produces =  MediaType.APPLICATION_PROBLEM_JSON_VALUE)
+    public R<Long> uploadByte(@RequestParam("file") byte[] file, @RequestParam("fileName") String fileName){
+        ResourceFile coreFile = operateBuilder
+                .getBuilder(null)
+                .upload(file, fileName , Fc.toLong(file.length), null);
         return R.data(coreFile.getId());
     }
 

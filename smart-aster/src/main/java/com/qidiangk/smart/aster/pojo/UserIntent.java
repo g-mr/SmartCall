@@ -196,9 +196,6 @@ public class UserIntent implements Serializable {
         @Data
         public static class ReceivedNode extends Node {
 
-            @Schema(description = "播放文件是否保存")
-            private Boolean isSave = false;
-
             @Schema(description = "收音语")
             @NotBlank(message = "收音语不可为空")
             @SpEL(message = "收音语 不是标准的SPEL表达式")
@@ -224,9 +221,6 @@ public class UserIntent implements Serializable {
             @Schema(description = "询问语 SPEL表达式")
             @SpEL(message = "询问语 不是标准的SPEL表达式")
             private String jqrask;
-
-            @Schema(description = "播放文件是否保存")
-            private Boolean isSave = false;
 
             @Schema(description = "静默提示")
             private Boolean silencePrompt = false;
@@ -270,12 +264,6 @@ public class UserIntent implements Serializable {
             @SpEL(message = "播放语 不是标准的SPEL表达式")
             private String play;
 
-            @Schema(description = "是否允许按键打断")
-            private Boolean interrupt = true;
-
-            @Schema(description = "是否保存播放文件")
-            private Boolean isSave = false;
-
             @Schema(description = "返回结果")
             @SpEL(message = "返回结果 不是标准的SPEL表达式")
             private String result;
@@ -303,8 +291,8 @@ public class UserIntent implements Serializable {
             @NotBlank(message = "键名 不可为空")
             @Schema(description = "接口返回结果所在键名")
             private String result;
-            @Schema(description = "是否播放等待音乐")
-            private Boolean playMusic = true;
+            @Schema(description = "播放等待语")
+            private String playWait;
             @NotBlank(message = "下一流程 不可为空;如果没用下一流程请填end")
             @Schema(description = "下一流程CODE")
             private String nextNode;
@@ -326,9 +314,6 @@ public class UserIntent implements Serializable {
             @NotBlank(message = "下一流程 不可为空;如果没用下一流程请填end")
             @Schema(description = "下一流程CODE")
             private String nextNode;
-
-            @Schema(description = "是否播放等待音乐")
-            private Boolean playMusic = false;
 
             // 下面是前端需要的属性，不做任何校验
             private JsonNode edge;
@@ -390,8 +375,6 @@ public class UserIntent implements Serializable {
             @Schema(description = "问题")
             @NotBlank(message = "问题 不可为空；可写变量")
             private String issue;
-            @Schema(description = "是否播放等待音乐")
-            private boolean waitMusic = true;
             @Schema(description = "是否重新聊")
             private boolean reChat = false;
             @Schema(description = "智能体ID")
@@ -564,12 +547,6 @@ public class UserIntent implements Serializable {
             @SpEL(message = "用户问题 不是标准的SPEL表达式")
             private String question;
 
-            @Schema(description = "是否播放等待音乐")
-            private Boolean playMusic = false;
-
-            @Schema(description = "音乐提示语")
-            private String musicPrompt;
-
             @Data
             @Builder
             @Jacksonized
@@ -623,6 +600,9 @@ public class UserIntent implements Serializable {
 
         }
 
+        /**
+         * 发送短信
+         */
         @Data
         public static class SmsNode extends Node {
 
@@ -646,6 +626,7 @@ public class UserIntent implements Serializable {
             private JsonNode edge;
 
         }
+
     }
 
 }
