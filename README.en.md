@@ -59,6 +59,36 @@ Whether for e-commerce after-sales support, financial debt collection, education
 - **Regex + Model Dual Engine** — Intent determination supports a dual strategy of fast regex matching and deep AI model recognition, balancing response speed with recognition accuracy
 - **Sentiment Analysis** — Integrates Alibaba Cloud NLP sentiment analysis to detect customer emotion changes in real time, automatically escalating negative sentiment to human agents
 - **AI Information Extraction** — Automatically extracts structured key information such as names, addresses, and order numbers from customer conversations using LLMs, eliminating manual data entry
+- **End-to-End Realtime Model Support** — Natively supports end-to-end realtime speech models, connecting providers such as Alibaba Cloud Bailian Omni / Audio series through the `RealtimeModelAdapter` strategy pattern, with streaming voice interaction, server-side VAD barge-in, and automatic sample-rate adaptation. See **End-to-End Realtime Model Support** below for details
+
+### 🔊 End-to-End Realtime Model Support
+
+In addition to the cascaded "ASR + LLM + TTS" pipeline, the system natively supports **end-to-end realtime dialogue models**: call audio is piped directly to the model server over a full-duplex AudioSocket media stream, and the model completes the full "listen-think-speak" cycle end to end — eliminating intermediate stages for a near-human conversational experience.
+
+**Architecture**: A `RealtimeModelAdapter` strategy pattern with factory-based routing automatically selects the vendor adapter by the agent's configured `provider`. The built-in `BailianRealtimeAdapter` integrates the Alibaba Cloud Bailian (DashScope) Omni / Audio series realtime models over the OpenAI Realtime-compatible protocol, keeping the business layer fully decoupled from vendor-specific details.
+
+**Key Features**:
+
+- **Native streaming voice interaction** — audio is streamed in both directions in real time with low time-to-first-response;
+- **Server-side VAD barge-in** — playback stops instantly the moment the user starts speaking, seamlessly entering the next conversation turn;
+- **Automatic sample-rate adaptation** — sample rates are negotiated by model type: the `qwen3.5-omni` series supports 8kHz passthrough in telephony scenarios, while fixed-rate models are transparently resampled by the media pipeline.
+
+**Advantages**: removing the ASR / TTS intermediate stages delivers significantly lower latency than the cascaded approach; audio is fully streamed with no file-based relay, and the session orchestration layer efficiently supports large numbers of concurrent realtime sessions.
+
+**Configuration Example** (agent configuration mapped to the runtime `RealtimeSessionConfig`):
+
+```json
+{
+  "provider": "bailian",
+  "model": "qwen3.5-omni-flash-realtime",
+  "apiKey": "sk-xxxx",
+  "voice": "Cherry",
+  "instructions": "You are an enterprise customer service assistant. Please answer customer questions concisely and politely...",
+  "modelParams": { "turnDetectionType": "semantic_vad" }
+}
+```
+
+**Extensibility**: integrating a new end-to-end model provider only requires implementing the `RealtimeModelAdapter` interface and registering it as a Spring Bean — the factory automatically discovers it and routes by `provider`, with no changes to the business orchestration code.
 
 ### 📞 Intelligent IVR Flow Orchestration
 

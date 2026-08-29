@@ -59,6 +59,36 @@
 - **正则 + 模型双引擎** — 意图判断支持正则表达式快速匹配与 AI 模型深度识别的双重策略，兼顾响应速度与识别精度
 - **情绪分析** — 集成阿里云 NLP 情感分析能力，实时感知客户情绪变化，负面情感自动升级至人工坐席
 - **AI 信息提取** — 基于大模型自动从客户对话中提取姓名、地址、订单号等结构化关键信息，无需人工录入
+- **端到端实时对话模型支持** — 原生支持端对端实时语音大模型，通过 `RealtimeModelAdapter` 策略模式对接阿里云百炼 Omni / Audio 系列等厂商，支持流式语音交互、服务端 VAD 打断与采样率自动适配，详见下文「端到端实时对话模型支持」
+
+### 🔊 端到端实时对话模型支持（End-to-End Realtime Model）
+
+除「ASR + 大模型 + TTS」级联链路外，系统原生支持**端对端（End-to-End）实时对话模型**：通话音频经 AudioSocket 全双工媒体流直通模型服务端，由模型端到端完成「听-想-说」全流程，省去中间环节，带来接近真人的对话体验。
+
+**架构原理**：采用 `RealtimeModelAdapter` 策略模式 + 工厂路由，按智能体配置的 `provider` 自动匹配厂商适配器；内置 `BailianRealtimeAdapter`，基于 OpenAI Realtime 兼容协议对接阿里云百炼（DashScope）Omni / Audio 系列实时模型，业务层零感知厂商协议差异。
+
+**核心特性**：
+
+- **原生流式语音交互** — 音频双向实时流转，首响延迟低；
+- **服务端 VAD 打断（Barge-in）** — 用户一开口即刻停止播报，无缝切入新一轮对话；
+- **采样率自动适配** — 按模型类型自动协商采样率：`qwen3.5-omni` 系列电话场景 8kHz 直通，固定采样率模型由媒体管道自动重采样，业务层无感知。
+
+**优势亮点**：省去 ASR / TTS 中间环节，响应延迟显著低于级联方案；音频全程流式直通、无文件中转，会话编排层可高效支撑大量实时会话并发。
+
+**配置示例**（智能体配置映射为运行时 `RealtimeSessionConfig`）：
+
+```json
+{
+  "provider": "bailian",
+  "model": "qwen3.5-omni-flash-realtime",
+  "apiKey": "sk-xxxx",
+  "voice": "Cherry",
+  "instructions": "你是企业的智能客服，请简洁、礼貌地回答客户问题……",
+  "modelParams": { "turnDetectionType": "semantic_vad" }
+}
+```
+
+**扩展性**：接入新的端对端模型提供商只需实现 `RealtimeModelAdapter` 接口并注册为 Spring Bean，工厂自动发现并按 `provider` 路由，无需改动业务编排代码。
 
 ### 📞 智能 IVR 流程编排
 
