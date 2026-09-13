@@ -9,6 +9,7 @@ import java.io.ByteArrayOutputStream;
 import java.util.Arrays;
 import java.util.concurrent.ConcurrentLinkedQueue;
 import java.util.concurrent.atomic.AtomicBoolean;
+import java.util.concurrent.atomic.AtomicInteger;
 import java.util.concurrent.atomic.AtomicLong;
 
 /**
@@ -22,7 +23,8 @@ import java.util.concurrent.atomic.AtomicLong;
  *   <li>缓冲空窗期补静音帧，保持下游时钟连续不漂移</li>
  * </ul>
  * <br/>
- * 线程安全：{@link #offer(byte[])} 可由模型回调线程并发调用；
+ * 线程安全：{@link #offer(byte[])} 为无锁入队，可由任意生产者线程并发调用
+ * （当前由会话控制线程经 {@link RealtimeMediaPipeline#feedBotAudio} 投喂）；
  * 投喂循环运行在独立守护线程（Hutool ThreadUtil 创建）。
  *
  * @author mr.g
@@ -49,6 +51,16 @@ public class AudioPacer {
 
     /** 待投喂音频块队列（模型 delta 突发写入，投喂线程匀速消费） */
     private final ConcurrentLinkedQueue<byte[]> pending = new ConcurrentLinkedQueue<>();
+    /**
+     * 待投喂块数（近似计数，用于容量上限判定）。
+     * ConcurrentLinkedQueue.size() 为 O(n)，热路径不可用，故以 AtomicInteger 独立维护。
+     */
+    private final AtomicInteger pendingBlocks = new AtomicInteger();
+    /**
+     * 待投喂队列容量上限（块）：正常 20ms 节拍消费下永远触不到，
+     * 仅在投喂线程被长时间卡住（GC/调度抖动/下游阻塞）时兜底，防止突发写入撑爆内存。
+     */
+    private static final int MAX_PENDING_BLOCKS = 1000;
     /** 跨帧拼接残余缓冲 */
     private final ByteArrayOutputStream carry = new ByteArrayOutputStream();
     /** 投喂器运行标志 */
@@ -109,12 +121,21 @@ public class AudioPacer {
     // ─────────────────────────── 数据通道 ───────────────────────────
 
     /**
-     * 投递一块模型音频（模型回调线程调用，非阻塞）
+     * 投递一块模型音频（生产者线程无锁入队，非阻塞；正常由会话控制线程经管道投喂）
      */
     public void offer(byte[] pcm) {
-        if (Fc.notNull(pcm) && pcm.length > 0) {
-            pending.offer(pcm);
+        if (Fc.isNull(pcm) || pcm.length == 0) {
+            return;
         }
+        // 容量兜底：投喂线程长时间卡住时丢弃最新块，防止 pending 无界膨胀（正常节拍下永不触发）
+        if (pendingBlocks.get() >= MAX_PENDING_BLOCKS) {
+            droppedFrames.incrementAndGet();
+            droppedBytes.addAndGet(pcm.length);
+            log.warn("[AudioPacer] 待投喂队列超上限({}块), 丢弃 {} 字节(投喂线程疑似卡住)", MAX_PENDING_BLOCKS, pcm.length);
+            return;
+        }
+        pending.offer(pcm);
+        pendingBlocks.incrementAndGet();
     }
 
     /**
@@ -122,6 +143,7 @@ public class AudioPacer {
      */
     public void clear() {
         pending.clear();
+        pendingBlocks.set(0);
         synchronized (carry) {
             carry.reset();
         }
@@ -192,6 +214,7 @@ public class AudioPacer {
     private void drainToCarry() {
         byte[] block;
         while ((block = pending.poll()) != null) {
+            pendingBlocks.decrementAndGet();
             synchronized (carry) {
                 carry.write(block, 0, block.length);
             }

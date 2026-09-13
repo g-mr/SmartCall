@@ -1,0 +1,51 @@
+# =============================================================================
+# Qwen3-Omni WebSocket 适配层 —— 生产部署编排（仅适配层，不含模型侧）
+# -----------------------------------------------------------------------------
+# 这里只编排一个纯 CPU 的协议适配层服务。模型侧（内网 Omni HTTP 端点）已在别处
+# 部署完毕，通过同目录 .env 里的 BACKEND_URL 指向它即可——compose 不启动任何模型，
+# 也不含任何 GPU / 推理框架。
+#
+# 所有关键参数集中在 .env（由 .env.example 复制而来），改配置无需动本文件。
+# 变量映射：.env 的简短名 → 容器内 V3WS_* 分层配置（见 environment 段）。
+#
+# 用法：
+#   cp .env.example .env && vi .env      # 填 BACKEND_URL / API_KEY / SERVED_MODEL 等
+#   docker compose up -d                 # 或 ./scripts/run-image.sh（可顺带导入镜像 tar）
+#   docker compose ps && docker compose logs -f
+#   docker compose down                  # 停止并移除
+# =============================================================================
+
+services:
+  adapter:
+    # 镜像由 scripts/build-image.sh 构建；内网用 docker load 导入同名镜像后即可被本文件引用
+    image: ${IMAGE:-smartcall/v3ws-adapter}:${TAG:-1.0.0}
+    container_name: ${CONTAINER_NAME:-v3ws-adapter}
+    # init 托管 PID 1，确保 SIGTERM 优雅关闭：进行中的通话能发完 response.done 再断开
+    init: true
+    restart: unless-stopped
+    ports:
+      # 宿主机端口 → 容器内固定 8090
+      # Java 智能体 url 填 ws://<本机IP>:${HOST_PORT}/api-ws/v1/realtime
+      - "${HOST_PORT:-8090}:8090"
+    environment:
+      # ---- 内网 Omni 推理服务（OpenAI 兼容 HTTP 端点，必填）----
+      V3WS_BACKEND__BASE_URL: ${BACKEND_URL:?请在 .env 设置 BACKEND_URL，例如 http://10.0.0.12:8091/v1}
+      # 后端自身的鉴权 key；多数自部署端点不校验，保持 EMPTY 即可
+      V3WS_BACKEND__API_KEY: ${BACKEND_API_KEY:-EMPTY}
+      # ---- 握手鉴权：Java 智能体的 api_key 需与此一致（默认值是弱口令，生产务必改）----
+      V3WS_AUTH__API_KEYS: '["${API_KEY:-sk-intranet-please-change-me}"]'
+      # ---- Java 固定模型名 → 内网注册名映射（由 SERVED_MODEL 自动构造，Java 侧 model 不用改）----
+      V3WS_MODEL__DEFAULT_MODEL: ${SERVED_MODEL:-qwen3-omni}
+      V3WS_MODEL__ALIASES: '{"qwen3-omni-flash-realtime":"${SERVED_MODEL:-qwen3-omni}","qwen-omni-turbo-realtime":"${SERVED_MODEL:-qwen3-omni}"}'
+      # ---- 并发闸门：超限以 1013(Try Again Later) 拒绝握手 ----
+      V3WS_SERVER__MAX_SESSIONS: ${MAX_SESSIONS:-32}
+    # 可选：挂载本地 adapter.yaml 覆盖镜像内默认配置（调 VAD/历史/输出等高级项时启用）
+    # volumes:
+    #   - ./config/adapter.yaml:/app/config/adapter.yaml:ro
+    logging:
+      driver: json-file
+      options:
+        max-size: "10m"
+        max-file: "3"
+    # 存活探针沿用镜像内 HEALTHCHECK（tools/healthcheck.py，只判本进程能否应答）；
+    # docker compose ps 会显示 (healthy)。就绪探针可用 curl http://<IP>:${HOST_PORT}/healthz

@@ -114,7 +114,9 @@ public class SmsController extends BaseController {
     }
 
     @Function(value = "短信下拉",menus = {
-        @Menu(client = "admin",menuCode = "CALL_ROUTER",btnCode = "CALL_ROUTER_CONFIG",code = "CALL_ROUTER_SMS_SELECT", type = Menu.TYPE.INTERFACE)
+        @Menu(client = "admin",menuCode = "CALL_ROUTER",btnCode = "CALL_ROUTER_CONFIG",code = "CALL_ROUTER_SMS_SELECT", type = Menu.TYPE.INTERFACE),
+        @Menu(client = "admin", menuCode = "CALL_AGENT", btnCode = "CALL_AGENT_SKILL_LIST", code = "CALL_AGENT_SKILL_SMS", type = Menu.TYPE.INTERFACE),
+        @Menu(client = "admin", menuCode = "CALL_AGENT", btnCode = "CALL_AGENT_SKILL_TOOL", code = "CALL_AGENT_TOOL_SMS", type = Menu.TYPE.INTERFACE)
     })
     @Operation(summary = "短信下拉")
     @GetMapping(value = "/select", produces = APPLICATION_JSON_VALUE)

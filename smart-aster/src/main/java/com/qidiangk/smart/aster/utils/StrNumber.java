@@ -2,10 +2,12 @@ package com.qidiangk.smart.aster.utils;
 
 import cn.hutool.core.convert.NumberChineseFormatter;
 import cn.hutool.core.util.ReUtil;
+import lombok.experimental.UtilityClass;
 
+@UtilityClass
 public class StrNumber {
 
-    public static String coverChinese(String str, Boolean isSingle){
+    public String coverChinese(String str, Boolean isSingle){
         // 使用正则匹配所有数字（包括小数）
         return ReUtil.replaceAll(str, "\\d+\\.?\\d*", match -> {
             String numStr = match.group();

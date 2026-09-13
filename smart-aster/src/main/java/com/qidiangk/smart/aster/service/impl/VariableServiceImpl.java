@@ -3,6 +3,7 @@ package com.qidiangk.smart.aster.service.impl;
 import cn.hutool.core.exceptions.ExceptionUtil;
 import com.mybatisflex.core.update.UpdateWrapper;
 import com.qidiangk.smart.aster.constants.VariableNameEnum;
+import com.qidiangk.smart.aster.dbs.dao.agent.CallAgentDao;
 import com.qidiangk.smart.aster.dbs.dao.variable.CallVariableDao;
 import com.qidiangk.smart.aster.dbs.dao.variable.mapper.VariableMapper;
 import com.qidiangk.smart.aster.dbs.entity.agent.AgentDO;
@@ -25,7 +26,6 @@ import top.jpower.core.util.constants.StringPool;
 import top.jpower.core.util.rsp.Pg;
 import top.jpower.core.util.utils.ChainMap;
 import top.jpower.core.util.utils.Fc;
-import top.jpower.core.util.utils.MapUtil;
 import top.jpower.core.util.utils.StringUtil;
 
 import java.util.List;
@@ -50,73 +50,55 @@ import java.util.stream.Stream;
 public class VariableServiceImpl extends BaseServiceImpl<VariableMapper, VariableDO> implements IVariableService {
 
     private final CallVariableDao callVariableDao;
+    private final CallAgentDao agentDao;
 
-    @Override
-    @Transactional(rollbackFor = Exception.class)
-    public boolean toggleStatus(Long id, Boolean enabled) {
-        VariableDO variable = getById(id);
-        JpowerAssert.notNull(variable, JpowerError.NotFind, "变量");
-        return callVariableDao.update(UpdateWrapper.of(VariableDO.class)
-                        .set(VariableDO::getStatus, enabled).toEntity(),
-                Wrappers.getQueryWrapper()
-                        .eq(VariableDO::getId, id));
-    }
+    private static final List<Map<String, String>> BASE_OPTIONS = List.of(
+            ChainMap.<String, String>create().put("label", "用户号码").put("value", "phone").map(),
+            ChainMap.<String, String>create().put("label", "呼叫类型").put("value", "callType").map(),
+            ChainMap.<String, String>create().put("label", "通话ID").put("value", "callId").map(),
+            ChainMap.<String, String>create().put("label", "智能体ID").put("value", "agentId").map()
+            );
 
-    @Override
-    public Pg<VariableListVO> page(Map<String, Object> map) {
-        return callVariableDao.pageListVO(map);
-    }
-
-    @Override
-    public List<VariableSelectVO> dropdown() {
-        return callVariableDao.selectByEnable();
-    }
-
-    @Override
-    @Transactional(rollbackFor = Exception.class)
-    public boolean setVariableInfo(Long id, List<VariableInfoDTO> variableInfo) {
-        VariableDO variable = getById(id);
-        JpowerAssert.notNull(variable, JpowerError.NotFind, "变量");
-        return callVariableDao.update(UpdateWrapper.of(VariableDO.class)
-                        .set(VariableDO::getVariableInfo, variableInfo).toEntity(),
-                Wrappers.getQueryWrapper()
-                        .eq(VariableDO::getId, id));
-    }
-
-    @Override
-    public Map<String, Object> resolve(AgentDO agent, AgiSupport support) {
-        Map<String, Object> builtins = ChainMap.<String, Object>create()
-                .put("电话号码", support.getPhone())
-                .put("通话ID", support.getUniqueId())
-                .put("智能体ID", support.getVariable(VariableNameEnum.AGENT_ID.getName()))
-                // 呼叫类型 1=呼入 2=呼出
-                .put("呼叫类型", Fc.toInt(support.getCallType()))
-                .map();
-
-        Set<String> variableIds = Stream.of(StringUtil.subBetweenAll(agent.getInstructions(), "${", "}"),
+    private Set<String> getAgentVariableIds(AgentDO agent) {
+        return Stream.of(StringUtil.subBetweenAll(agent.getInstructions(), "${", "}"),
                         StringUtil.subBetweenAll(agent.getGreeting(), "${", "}"),
                         StringUtil.subBetweenAll(agent.getIdleHangupText(), "${", "}"))
                 .flatMap(Stream::of).filter(Fc::isNotBlank).map(placeholder -> {
                     return StringUtil.split(placeholder, StringPool.DOT).get(0);
                 }).collect(Collectors.toSet());
+    }
 
+    @Override
+    public Map<String, Object> getBaseVariables(AgiSupport support) {
+        return ChainMap.<String, Object>create()
+                .put("phone", support.getPhone())
+                .put("callId", support.getUniqueId())
+                .put("agentId", support.getVariable(VariableNameEnum.AGENT_ID.getName()))
+                .put("callType", Fc.toInt(support.getCallType()))
+                .build();
+    }
+
+
+    @Override
+    public Map<String, Object> resolve(AgentDO agent, AgiSupport support) {
+        Set<String> variableIds = getAgentVariableIds(agent);
+
+        // 内置占位符仅保留有值的，ConcurrentHashMap 不支持 null
+        Map<String, Object> result = new ConcurrentHashMap<>(getBaseVariables(support));
 
         if (Fc.isEmpty(variableIds)) {
-            return MapUtil.empty();
+            return result;
         }
 
         List<VariableDO> variables = callVariableDao.listByIds(variableIds);
 
 
         if (Fc.isEmpty(variables)) {
-            return MapUtil.empty();
+            return result;
         }
 
-        // 内置占位符仅保留有值的，ConcurrentHashMap 不支持 null
-        Map<String, Object> result = new ConcurrentHashMap<>();
-
         List<CompletableFuture<Map<String, Object>>> futures = variables.stream()
-                .map(variable -> CompletableFuture.supplyAsync(() -> VariableUtil.fetchVariable(variable, builtins))
+                .map(variable -> CompletableFuture.supplyAsync(() -> VariableUtil.fetchVariable(variable, result))
                         .orTimeout(VariableUtil.HTTP_TIMEOUT_MS, TimeUnit.MILLISECONDS) // Java 9+
                         .exceptionally(ex -> {
                             if (ex instanceof TimeoutException) {

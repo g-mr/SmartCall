@@ -87,6 +87,12 @@ public class LineBaseVO {
     private Boolean isAddZero;
 
     /**
+     * 客户振铃时长
+     */
+    @Schema(description = "客户振铃时长")
+    private Integer waitAnswerSeconds;
+
+    /**
      * 被叫号码前缀
      */
     @Schema(description = "被叫号码前缀")

@@ -1,6 +1,11 @@
 package com.qidiangk.smart.system.controller.role;
 
 import cn.hutool.core.lang.tree.Tree;
+import com.qidiangk.smart.common.validated.group.Validation;
+import com.qidiangk.smart.system.dbs.entity.role.CoreRole;
+import com.qidiangk.smart.system.service.role.CoreRoleFunctionService;
+import com.qidiangk.smart.system.service.role.CoreRoleService;
+import com.qidiangk.smart.system.vo.RoleFunctionSaveVO;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.Parameter;
 import io.swagger.v3.oas.annotations.tags.Tag;
@@ -9,18 +14,12 @@ import jakarta.validation.constraints.NotBlank;
 import lombok.RequiredArgsConstructor;
 import org.springframework.validation.annotation.Validated;
 import org.springframework.web.bind.annotation.*;
-import com.qidiangk.smart.common.validated.group.Validation;
 import top.jpower.core.auth.annotation.Function;
 import top.jpower.core.auth.annotation.Menu;
 import top.jpower.core.boot.controller.BaseController;
 import top.jpower.core.exception.annotation.OperateLog;
 import top.jpower.core.util.rsp.R;
 import top.jpower.core.util.utils.Fc;
-import com.qidiangk.smart.system.dbs.entity.role.CoreRole;
-import com.qidiangk.smart.system.service.role.CoreRoleFunctionService;
-import com.qidiangk.smart.system.service.role.CoreRoleService;
-import com.qidiangk.smart.system.vo.RoleFunctionSaveVO;
-import com.qidiangk.smart.system.vo.RoleFunctionVO;
 
 import java.util.List;
 import java.util.Map;
@@ -43,7 +42,8 @@ public class RoleController extends BaseController {
     private final CoreRoleFunctionService coreRoleFunctionService;
 
 	@Function(value = "角色树形",menus = {
-			@Menu(client = "admin",menuCode = "SYSTEM_USER",btnCode = "SYSTEM_USER_UPDATEROLE",code = "USER_ROLE_TREE",type = Menu.TYPE.INTERFACE)
+			@Menu(client = "admin",menuCode = "SYSTEM_USER",btnCode = "SYSTEM_USER_UPDATEROLE",code = "USER_ROLE_TREE",type = Menu.TYPE.INTERFACE),
+            @Menu(client = "admin",menuCode = "SYSTEM_ROLE",code = "SYSTEM_ROLE_TREE",type = Menu.TYPE.INTERFACE)
 	})
 	@Operation(summary = "查询角色树结构")
 	@GetMapping(value = "/tree",produces = APPLICATION_JSON_VALUE)
@@ -105,42 +105,4 @@ public class RoleController extends BaseController {
     public R<Boolean> addFunction(@Valid @RequestBody RoleFunctionSaveVO roleFunctionSaveVO){
         return R.status(coreRoleFunctionService.addRoleFunctions(roleFunctionSaveVO));
     }
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-    @Operation(summary = "查询角色的权限")
-    @GetMapping(value = "/roleFunction/{roleId}", produces = APPLICATION_JSON_VALUE)
-    public R<List<RoleFunctionVO>> roleFunction(@Parameter(description = "角色主键",required = true) @PathVariable("roleId") Long roleId){
-        return R.data(coreRoleFunctionService.selectRoleFunctionByRoleId(roleId));
-    }
-
 }

@@ -24,6 +24,9 @@ public class FunctionCallResult {
     /** 是否执行成功（失败时模型可据此做降级应答） */
     private boolean success = true;
 
+    /** 回传结果后是否触发模型新一轮响应（默认 true）；系统已自行播报时置 false，仅回传结果收尾工具调用 */
+    private boolean triggerResponse = true;
+
     public static FunctionCallResult success(String callId, String output) {
         return new FunctionCallResult().setCallId(callId).setOutput(output);
     }

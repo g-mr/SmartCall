@@ -1,4 +1,4 @@
-package com.qidiangk.smart.aster.realtime;
+package com.qidiangk.smart.aster.realtime.model;
 
 /**
  * 端对端实时模型适配策略（Strategy）
@@ -10,7 +10,7 @@ package com.qidiangk.smart.aster.realtime;
  *   <li>厂商特有的兼容性约束（如固定采样率模型）
  *       避免污染通用编排层</li>
  * </ul>
- * 新增厂商只需新增实现类，无需修改编排层与既有代码（对扩展开放，对修改关闭）。
+ * 新增厂商只需新增实现类，无需修改编排层与既有代码。
  *
  * @author mr.g
  */

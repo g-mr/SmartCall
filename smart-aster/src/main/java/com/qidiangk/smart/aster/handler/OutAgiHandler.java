@@ -76,7 +76,7 @@ public class OutAgiHandler extends AgiAbstractScript {
             log.info("外呼号码=={}, 处理后的号码: {}, 外呼显示号码=={}", agiSupport.getPhone(), phone, endpointsDO.getCallerid());
 
             // 实现外呼
-            agiSupport.channel().dial("PJSIP/"+phone+"@"+endpointsDO.getId(),30,"g");
+            agiSupport.channel().dial("PJSIP/"+phone+"@"+endpointsDO.getId(), Fc.toInt(endpointsDO.getWaitAnswerSeconds(), 60),"g");
         } else {
             log.error("未找到线路ID: {}", lineId);
         }

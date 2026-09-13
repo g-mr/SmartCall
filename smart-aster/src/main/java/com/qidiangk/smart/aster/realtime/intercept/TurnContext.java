@@ -1,6 +1,6 @@
 package com.qidiangk.smart.aster.realtime.intercept;
 
-import com.qidiangk.smart.aster.realtime.RealtimeSessionConfig;
+import com.qidiangk.smart.aster.realtime.model.RealtimeSessionConfig;
 import lombok.Data;
 import lombok.experimental.Accessors;
 
@@ -45,8 +45,14 @@ public class TurnContext {
     /** 当前轮次模型音频留档数据（内存 PCM，与 botText 对应） */
     private volatile byte[] botAudio;
 
-    /** 当前轮次是否被用户打断 */
+    /** 当前轮次响应是否被终止（用户打断/关键字拦截认领/技能播报抢断）：true 表示本轮文本音频为截断留档，不完整 */
     private volatile boolean interrupted;
+
+    /** 会话播报句柄（会话绑定模型连接后由框架注入，拦截器认领关键字拦截后用它驱动播报） */
+    private volatile RealtimeSpeaker speaker;
+
+    /** 通话控制句柄（挂机/转人工，会话绑定模型连接后由框架注入，缺失时相关动作跳过） */
+    private volatile RealtimeCallControl callControl;
 
     public TurnContext(RealtimeSessionConfig config, String channelName) {
         this.config = config;

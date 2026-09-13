@@ -32,10 +32,6 @@ create table call_agent
 alter table ivr_out_task
     change route_id agent_route_id bigint null comment '呼出路由ID';
 
-
-
-
-
 create table call_variable
 (
     id                       bigint                               not null comment 'ID'

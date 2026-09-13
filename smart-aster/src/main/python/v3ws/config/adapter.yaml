@@ -1,0 +1,199 @@
+# =============================================================================
+# Qwen3-Omni WebSocket 适配层配置
+# -----------------------------------------------------------------------------
+# 加载优先级：本文件 < V3WS_* 环境变量 < 命令行参数
+# 环境变量按字段路径映射，双下划线分隔层级，例如：
+#   V3WS_SERVER__PORT=8090
+#   V3WS_BACKEND__BASE_URL=http://10.0.0.11:8091/v1
+#   V3WS_MODEL__ALIASES={"qwen3-omni-flash-realtime":"/models/Qwen3-Omni-30B-A3B-Instruct"}
+# 未列出的项一律使用 app/config.py 中的默认值。
+# =============================================================================
+
+# -----------------------------------------------------------------------------
+# WebSocket 服务端
+# -----------------------------------------------------------------------------
+server:
+  host: 0.0.0.0
+  port: 8090
+  # 百炼 Omni 官方路径。Java SDK 直接用 `url + "?model=" + model` 拼接握手地址，
+  # 故智能体 url 只需填 ws://<内网IP>:8090/api-ws/v1/realtime
+  path: /api-ws/v1/realtime
+  # true 时额外挂载通配 WS 路由，兼容经 Nginx 反代加前缀等路径改写场景
+  accept_any_path: true
+  # 并发会话闸门：超出后以 1013(Try Again Later) 拒绝握手，让上游快速失败重试/转人工。
+  # 上限应取「GPU 可承载的并发路数」与「适配层 CPU 核数 × 4」的较小值
+  max_sessions: 32
+  # 无任何上行事件的空闲回收时长（秒）：正常通话期间音频持续上送，不会触发
+  session_idle_timeout_s: 900
+  # 单条上行 WS 文本帧上限（字节）。100ms@16kHz PCM Base64 后约 4.3KB，4MB 已极宽裕
+  max_message_bytes: 4194304
+  log_level: INFO
+
+# -----------------------------------------------------------------------------
+# 握手鉴权
+# DashScope Java SDK 固定携带 `Authorization: Bearer <apikey>`，
+# 智能体配置里的 api-key 字段即会原样送过来，可直接复用为内网口令。
+# -----------------------------------------------------------------------------
+auth:
+  # 留空 = 内网免鉴权（会打印告警）。生产建议至少配置一个随机串
+  api_keys: []
+  #   - "sk-intranet-please-change-me"
+  # 是否强制要求握手 URL 携带 ?model= 参数
+  require_model: false
+
+# -----------------------------------------------------------------------------
+# 模型与音频规格
+# ⚠ 采样率不可改：BailianRealtimeOmniV3Adapter 硬编码 INPUT_RATE=16000 / OUTPUT_RATE=24000，
+#   Java 端上行已把 8kHz 电话音频 2 倍升采样为 16kHz，下行播放器按 24kHz 降采样。
+# -----------------------------------------------------------------------------
+model:
+  # 内网推理服务对外注册/暴露的模型名（适配层发起 HTTP 调用时使用，须与推理侧一致）
+  default_model: Qwen/Qwen3-Omni-30B-A3B-Instruct
+  # Java 侧下发的模型名 → 实际模型名。
+  # BailianRealtimeOmniV3Adapter.supports() 只认下面两个名字（精确小写匹配），
+  # 因此内网部署时智能体的「模型」字段必须沿用其一，只改 url，Java 代码零改动。
+  aliases:
+    qwen3-omni-flash-realtime: Qwen/Qwen3-Omni-30B-A3B-Instruct
+    qwen-omni-turbo-realtime: Qwen/Qwen3-Omni-30B-A3B-Instruct
+  input_sample_rate: 16000
+  output_sample_rate: 24000
+  # 默认音色，可被 session.update 的 voice 覆盖。
+  # Qwen3-Omni 内置音色：Chelsie / Ethan / Nofish / Jennifer / Ryan / Katerina / Elias / Jada / Dylan
+  voice: Chelsie
+
+# -----------------------------------------------------------------------------
+# 推理后端（适配层只调用内网已部署的 Omni 服务，不负责其部署/启动）
+#   openai_http : 对接内网 OpenAI 兼容音频端点（生产）
+#   mock        : 本地回环，无需模型也能验证协议时序与 Java 侧联调
+# -----------------------------------------------------------------------------
+backend:
+  provider: openai_http
+  # 内网 Omni 推理服务已部署并暴露 OpenAI 兼容 HTTP 端点，这里只填它的访问地址：
+  base_url: http://127.0.0.1:8091/v1
+  endpoint: /chat/completions
+  api_key: EMPTY
+  connect_timeout_s: 10
+  # 单轮生成的读超时。整段回复通常 5~15s，留足余量避免长回复被误判为卡死
+  timeout_s: 180
+
+  # 生成参数（Qwen3-Omni 官方推荐值）
+  temperature: 0.7
+  top_p: 0.8
+  max_tokens: 1024
+  repetition_penalty: 1.0
+  seed: null
+
+  # 透传给推理服务的额外请求体字段，优先级最高（可覆盖上面任何键）。常见用法：
+  #   extra_body:
+  #     chat_template_kwargs: {enable_thinking: false}   # 关闭思考链，降低首包延迟
+  extra_body: {}
+
+  # 是否下发 OpenAI 风格 audio 参数 {voice, format}。
+  # 部分推理框架只认 modalities，未识别字段有被请求体校验直接 400 的风险，故默认关闭；
+  # 确认所用版本支持后再置 true（音色即 model.voice，可被 session.update 的 voice 覆盖）
+  audio_param: false
+  audio_format: pcm
+  # 用户音频入参风格（取决于内网推理框架接受哪种）：
+  #   audio_url   → {"type":"audio_url","audio_url":{"url":"data:audio/wav;base64,..."}}  ← 多数 Omni 部署示例
+  #   input_audio → {"type":"input_audio","input_audio":{"data":<wav-base64>,"format":"wav"}}  ← OpenAI 原生
+  audio_input_style: audio_url
+  # 单后端并发请求上限：保护 GPU，超出的会话请求在适配层内排队而非打爆推理服务
+  max_concurrent_requests: 32
+
+  # ---- 仅 provider=mock 时生效 ----
+  mock_text: 您好，这里是内网 Qwen3-Omni 适配层联调回复，协议链路已打通。
+  mock_first_audio_ms: 200
+  # 生成速度倍率：<1 表示快于实时（0.5 即以 2 倍速产出），用于观察打断行为
+  mock_realtime_factor: 0.5
+  # 指定下行音频素材（16bit WAV，自动重采样到 24kHz）；留空则合成一段 220Hz 提示音
+  mock_wav_file: ""
+  # 用户转写命中该关键字即触发一次 Function Calling，用于验证工具链路；留空则不触发
+  mock_tool_trigger: ""
+
+# -----------------------------------------------------------------------------
+# 服务端 VAD
+# Java 侧强依赖 speech_started（打断唯一触发点）与 speech_stopped（轮次驱动），
+# 因此 VAD 必须开在服务端，且要「低延迟 + 不误触发」。
+# -----------------------------------------------------------------------------
+vad:
+  # auto: 依次探测 silero → webrtc → energy，取第一个可用的
+  #   silero : 精度最佳（推荐，需 torch/onnxruntime + silero-vad）
+  #   webrtc : 轻量（需 webrtcvad）
+  #   energy : 零依赖兜底，仅建议联调环境使用
+  provider: auto
+  device: cpu
+  # 以下为默认值，会被 session.update 的 turn_detection 逐会话覆盖
+  threshold: 0.5
+  silence_duration_ms: 700
+  prefix_padding_ms: 300
+  interrupt_response: true
+  # 短于该时长的语音段按噪声丢弃，抑制咳嗽/敲击导致的误打断
+  min_speech_ms: 250
+  # 单句最长时长，超时强制断句，防止持续讲话或长噪卡死轮次
+  max_utterance_ms: 30000
+  # energy 回退实现的 RMS 阈值（16bit 幅值）
+  energy_threshold: 420
+
+# -----------------------------------------------------------------------------
+# 用户语音转写（ASR）
+# Qwen3-Omni 端对端自带 ASR，直接复用内网模型即可产出用户侧转写，无需任何外部转写组件。
+# Java 侧对转写依赖极强：通话记录音文对账、关键字型技能拦截器、静默监控复位全靠它，
+# 因此生产环境务必开启（默认 omni）。
+# -----------------------------------------------------------------------------
+asr:
+  # omni（默认）: 复用内网 Omni 模型跑一次「只转写、不作答」的纯文本生成，零额外依赖
+  # none        : 关闭转写（音文对账与关键字拦截会失效，仅限联调）
+  provider: omni
+  # 转写语言提示
+  language: zh
+  # 转写先于 response.created 下发的最长等待：给 Java 关键字拦截器抢跑取消的机会。
+  # 调大可提升拦截命中率，但会等额增加应答延迟
+  pre_response_wait_ms: 600
+  # 转写硬超时，超时后本句无转写（不影响通话）
+  timeout_ms: 5000
+
+# -----------------------------------------------------------------------------
+# 系统播报（response.create.instructions）行为
+# -----------------------------------------------------------------------------
+announce:
+  # Java 侧 speakText() 的固定前缀，命中即进入「原文朗读」模式：
+  # 不带对话历史与工具、低温采样，确保挂机结束语/转接引导语一字不差
+  verbatim_prefixes:
+    - "系统播报：请一字不差地朗读以下文字给用户，不要回答、添加、修改或省略任何内容："
+  verbatim_system_prompt: >-
+    你是电话语音播报引擎。请把用户给出的文字一字不差地朗读出来，
+    不要回答、不要解释、不要增删或改写任何内容。
+  # speakInstruction() / startConversation() 走指令驱动模式：保留对话历史，
+  # 并把指令作为追加于末尾的 system 消息实现单轮覆写
+  instruction_system_prompt: >-
+    你是电话客服坐席。请依据系统指令，结合已有对话上下文，
+    用不超过两句话的口语化中文回应用户。
+
+# -----------------------------------------------------------------------------
+# 多模态对话历史
+# -----------------------------------------------------------------------------
+history:
+  # 保留的最近轮次数（一问一答为一轮），超出按轮次组 FIFO 丢弃，
+  # 且保证 assistant.tool_calls 与其 tool 结果永不被拆散
+  max_turns: 16
+  # 历史轮次是否保留用户原始音频。false 时旧轮音频在转写到达后就地替换为文本，
+  # Base64 大对象随即可被 GC，长通话的 prefill 成本与内存占用都可控。
+  # 仅在 asr.provider=none 时才建议开启
+  keep_user_audio: false
+  user_audio_fallback_text: "[用户语音]"
+  # 单轮用户音频上限（字节，1.6MB ≈ 50s@16kHz），超出截断尾部
+  max_audio_bytes_per_turn: 1600000
+
+# -----------------------------------------------------------------------------
+# 下行音频投递策略
+# -----------------------------------------------------------------------------
+output:
+  # 近似实时节流。Java 侧 AudioPacer 的待发队列上限为 1000 块，超限即丢块并告警，
+  # 因此适配层不能把整段回复一次性灌过去；同时节流也让打断能立刻止住后续音频
+  pacing_enabled: true
+  # 最多领先播放时钟多少毫秒
+  pacing_max_lead_ms: 1500
+  # 下发给客户端的音频分片时长（ms）。20ms 与 Java AudioPacer 节拍一致，100ms 折中开销与延迟
+  delta_chunk_ms: 100
+  # 重采样实现：auto（有 soxr 就用）/ soxr / linear
+  resample_provider: auto

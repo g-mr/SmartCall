@@ -1,4 +1,4 @@
-package com.qidiangk.smart.aster.realtime;
+package com.qidiangk.smart.aster.realtime.model;
 
 import com.qidiangk.smart.aster.dbs.entity.agent.AgentDO;
 import io.swagger.v3.oas.annotations.media.Schema;
@@ -16,8 +16,7 @@ import java.util.Map;
 /**
  * 端对端实时对话会话配置（厂商中立的值对象）
  * <br/>
- * 屏蔽具体厂商实体（如智能体 DO），模型适配器只依赖本配置，
- * 遵循依赖倒置原则：高层编排与低层厂商实现均依赖此抽象。
+ * 屏蔽具体厂商实体（如智能体 DO），高层编排与低层厂商适配器均只依赖本配置（依赖倒置）。
  *
  * @author mr.g
  */

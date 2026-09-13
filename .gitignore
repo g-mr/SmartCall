@@ -41,3 +41,22 @@ build/
 
 ### VS Code ###
 .vscode/
+
+### Python (smart-aster/src/main/python) ###
+# 注意顺序：上面的 `!**/src/main/**` 会重新包含 src/main 下的文件，
+# 故 Python 相关排除规则必须放在它之后才能生效
+.venv/
+venv/
+__pycache__/
+*.py[cod]
+*.egg-info/
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+# 离线依赖包与 ASR 模型缓存
+wheels/
+.cache/
+# 部署密钥与构建产物：.env 含鉴权口令绝不提交（.env.example 模板可提交）；
+# dist/ 是 build-image.sh 导出的镜像 tar
+.env
+dist/

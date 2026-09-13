@@ -1,0 +1,66 @@
+# =============================================================================
+# systemd 单元样例：裸机 / 虚拟机部署适配层
+# -----------------------------------------------------------------------------
+# 安装：
+#   sudo mkdir -p /opt/smartcall && sudo cp -r v3ws /opt/smartcall/
+#   sudo useradd --system --home-dir /opt/smartcall/v3ws --shell /usr/sbin/nologin v3ws
+#   sudo chown -R v3ws:v3ws /opt/smartcall/v3ws
+#   sudo -u v3ws bash /opt/smartcall/v3ws/scripts/start.sh --install-only   # 建 venv + 装依赖
+#   sudo cp /opt/smartcall/v3ws/scripts/v3ws.service /etc/systemd/system/
+#   sudo systemctl daemon-reload && sudo systemctl enable --now v3ws
+#
+# 排障：
+#   systemctl status v3ws            # 最近一次退出码
+#   journalctl -u v3ws -f            # 实时日志（服务日志全部走 stdout）
+#
+# 路径若不是 /opt/smartcall/v3ws，请全文替换后再安装。
+# =============================================================================
+
+[Unit]
+Description=Qwen3-Omni WebSocket Adapter (DashScope Omni Realtime V3 compatible)
+Documentation=file:/opt/smartcall/v3ws/README.md
+After=network-online.target
+Wants=network-online.target
+# 刻意不写 After=/Requires= 推理侧服务：适配层对后端暂不可用是可容忍的
+# （单轮请求报错并回执 error 事件，Java 侧会重连），硬依赖反而让两边互相拖死
+
+[Service]
+Type=simple
+User=v3ws
+Group=v3ws
+WorkingDirectory=/opt/smartcall/v3ws
+
+# 现场参数放这里，改配置不必动本单元文件；前缀 '-' 表示文件不存在也不报错
+EnvironmentFile=-/etc/smartcall/v3ws.env
+Environment=V3WS_CONFIG=/opt/smartcall/v3ws/config/adapter.yaml
+Environment=PYTHONUNBUFFERED=1
+# ProtectSystem=strict 下整个文件系统只读，不要让解释器白试写 __pycache__
+Environment=PYTHONDONTWRITEBYTECODE=1
+# 中文日志/转写在非 UTF-8 locale 的机器上不得因编码报错
+Environment=PYTHONIOENCODING=utf-8
+Environment=LANG=C.UTF-8
+
+# 启动前自检：语法编译 + 关键符号，配置或代码残缺时直接拒绝拉起
+ExecStartPre=/opt/smartcall/v3ws/.venv/bin/python /opt/smartcall/v3ws/tools/check.py --strict
+ExecStart=/opt/smartcall/v3ws/.venv/bin/python -m app --config /opt/smartcall/v3ws/config/adapter.yaml
+
+Restart=always
+RestartSec=3
+# 停机时要先给进行中的通话发完 response.done 并关闭 WebSocket，
+# 与 app/__main__.py 的 timeout_graceful_shutdown=10 对齐并留余量
+KillSignal=SIGTERM
+TimeoutStopSec=30
+
+# 每通电话一条长连接 + 高频音频帧，默认 1024 句柄在几十路并发时就会打满
+LimitNOFILE=65536
+
+# 加固：适配层只需读配置、监听端口，不需要任何写系统目录的能力。
+# ASR 复用后端（asr.provider=omni），不在本地下载/缓存任何模型，故无需可写目录；
+# 日志全部走 stdout 由 journald 收集，PYTHONDONTWRITEBYTECODE=1 也不产生 __pycache__
+NoNewPrivileges=true
+PrivateTmp=true
+ProtectSystem=strict
+ProtectHome=true
+
+[Install]
+WantedBy=multi-user.target

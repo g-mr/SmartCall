@@ -1,0 +1,63 @@
+# -*- coding: utf-8 -*-
+# ⚠ 第一行的编码声明不可删除：Windows 中文环境下 pip 默认按 GBK 解码本文件，
+#   缺少该声明会导致 UnicodeDecodeError 而安装失败（PEP 263 coding cookie）。
+# =============================================================================
+# Qwen3-Omni WebSocket 适配层 —— 核心依赖（必装）
+# -----------------------------------------------------------------------------
+# 安装：  pip install -r requirements.txt
+# 运行时：Python >= 3.8（推荐 3.10 / 3.11；3.8 已 EOL，仅作最低兼容验证）
+#
+# 下面均为「最低可用版本」，pip 会自动选取当前 Python 能装的最新兼容版。
+# 内网离线部署：先在有网机器上
+#   pip download -r requirements.txt -d ./wheels --python-version 310 --only-binary=:all:
+# 再把 wheels/ 拷进内网执行
+#   pip install --no-index --find-links ./wheels -r requirements.txt
+# =============================================================================
+
+# ASGI 应用框架：WebSocketRoute / Route / 生命周期钩子
+starlette>=0.37
+
+# ASGI 服务器。[standard] 附带 uvloop(非 Windows)、httptools、websockets、wsproto、watchfiles，
+# 其中 websockets 同时被 tests/ 下的联调脚本复用为客户端，无需额外装包
+uvicorn[standard]>=0.29
+
+# 对接内网 Omni 推理服务的 OpenAI 兼容 HTTP 端点（SSE 流式）
+httpx>=0.27
+
+# config/adapter.yaml 解析
+PyYAML>=6.0
+
+# PCM 采样点运算：重采样、RMS、声道降混、位宽归一
+numpy>=1.24
+
+
+# =============================================================================
+# 可选依赖 —— 按需选装。代码全部为延迟导入，缺包时自动降级并打印告警，不会启动失败。
+# =============================================================================
+#
+# ---- 1. 高质量重采样（对应 output.resample_provider = auto | soxr）----
+# 仅当后端音频采样率与协议约定的 24kHz 不一致时才会用到；不装则回退线性插值（听感略糙）
+# soxr>=0.3
+#
+# ---- 2. 服务端 VAD（对应 vad.provider = auto | silero | webrtc | energy）----
+# 【内网 CPU 机器推荐】webrtcvad-wheels 是 webrtcvad 的维护分支，安装后同样提供
+# `webrtcvad` 模块，体积数十 KB、无编译依赖
+# webrtcvad-wheels>=2.0.11
+#
+# 【精度最佳但依赖沉重】silero-vad 强制要求 torch，CPU 轮子 200MB+，
+# 连同 onnxruntime 总计接近 1GB，请先确认磁盘与内网镜像源
+# silero-vad>=5.1
+# onnxruntime>=1.16
+# torch>=1.13
+#   torch CPU 版建议单独指定源：
+#   pip install torch --index-url https://download.pytorch.org/whl/cpu
+#
+# 两者都不装时自动落到 energy（能量门限）兜底，仅建议联调环境使用
+#
+# ---- 3. 用户语音转写 ASR（对应 asr.provider = omni | none）----
+# Qwen3-Omni 端对端自带 ASR：provider=omni 直接复用内网推理后端跑一次纯文本生成，
+# 无需安装任何外部转写模型或依赖（FunASR / Whisper / modelscope 等一律不需要）。
+#
+# ---- 4. 联调与验收脚本 ----
+# tests/java_sdk_probe.py、tests/mock_smoke.py 依赖 websockets（已随 uvicorn[standard] 安装），
+# 均不依赖 pytest，直接 python 运行即可

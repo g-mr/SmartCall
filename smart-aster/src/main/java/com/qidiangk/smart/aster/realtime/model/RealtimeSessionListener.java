@@ -1,4 +1,4 @@
-package com.qidiangk.smart.aster.realtime;
+package com.qidiangk.smart.aster.realtime.model;
 
 import com.qidiangk.smart.aster.realtime.function.FunctionCallRequest;
 
@@ -43,8 +43,14 @@ public interface RealtimeSessionListener {
     /** 模型本轮响应的完整文本 */
     default void onBotTranscript(String transcript) { }
 
-    /** 本轮响应结束（含被用户打断而取消的情况） */
-    default void onResponseDone() { }
+    /**
+     * 本轮响应结束（含被用户打断而取消的情况）
+     *
+     * @param truncated 服务端是否判定本轮非正常完成（response.status 非 completed）：
+     *                  被 VAD/主动取消打断、触顶截断或出错时为 true，正常播完为 false。
+     *                  适配器无法解析该状态时应传 false，退化为"未截断"的安全默认。
+     */
+    default void onResponseDone(boolean truncated) { }
 
     /**
      * 模型请求调用工具（Function Calling）

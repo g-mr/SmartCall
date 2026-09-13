@@ -662,4 +662,9 @@ public class EndpointsDO extends BaseEntity {
     @JSONField(serialize = false)
     private BigInteger deleteTime;
 
+    /**
+     * 用户等待接听时长（秒）
+     */
+    private Integer waitAnswerSeconds;
+
 }
