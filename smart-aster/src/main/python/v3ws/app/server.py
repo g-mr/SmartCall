@@ -3,7 +3,7 @@
 对外表现为一个**阿里云百炼 Omni Realtime V3 兼容端点**，因此 smart-aster 的
 ``BailianRealtimeOmniV3Session`` 只需把 ``url`` 指向本服务即可零改动接入：
 
-* 握手：``ws://<host>:<port>/api-ws/v1/realtime?model=<model>``，头部 ``Authorization: Bearer <key>``；
+* 握手：``ws://<host>:<port>/api-ws/v1/realtime?model=<model>``（定位可信内网、免鉴权；``Authorization`` 头若携带一律忽略）；
 * 上行音频字段名兼容 SDK 的 ``audio`` 与 OpenAI Realtime 风格的 ``delta``；
 * 下行音频为 24kHz / 16bit / 单声道 PCM 的 Base64，事件字段与 Java 侧 ``dispatch()`` 逐一对齐。
 """
@@ -16,7 +16,7 @@ import logging
 import os
 import time
 from concurrent.futures import ThreadPoolExecutor
-from typing import Any, Dict, Optional, Tuple
+from typing import Any, Dict, Optional
 
 from starlette.applications import Starlette
 from starlette.responses import JSONResponse
@@ -155,6 +155,15 @@ def create_app(cfg: AdapterConfig) -> Starlette:
     audio_util.configure_resample(cfg.output.resample_provider)
     manager = SessionManager(cfg)
 
+    @contextlib.asynccontextmanager
+    async def lifespan(_app: Starlette):
+        # startup：进程级共享资源已在 SessionManager 构造时同步就绪，无需额外动作
+        yield
+        # shutdown：释放后端连接池 / ASR / VAD 线程池等重资源。
+        # 用 lifespan 而非 app.add_event_handler("shutdown", ...)——后者的 on_startup/
+        # on_shutdown 机制已被 Starlette 废弃并在新版移除，会导致 AttributeError 启动崩溃。
+        await manager.shutdown()
+
     async def healthz(_request) -> JSONResponse:  # noqa: ANN001 - Starlette Request
         payload = manager.stats()
         payload["backend_alive"] = await manager.backend.health()
@@ -180,13 +189,13 @@ def create_app(cfg: AdapterConfig) -> Starlette:
             Route("/healthz", healthz, methods=["GET"]),
             WebSocketRoute(cfg.server.path, realtime),
         ],
+        lifespan=lifespan,
     )
     if cfg.server.accept_any_path:
         # SDK 直接用 param.url 拼接 ?model=，运维侧可能改写路径前缀（如经 Nginx 反代加前缀），
         # 故再挂一条通配 WS 路由兜底；精确路由优先匹配，语义不受影响
         app.router.routes.append(WebSocketRoute("/{path:path}", realtime))
     app.state.manager = manager
-    app.add_event_handler("shutdown", manager.shutdown)
     return app
 
 
@@ -200,16 +209,6 @@ async def _handle_websocket(ws: WebSocket, cfg: AdapterConfig, manager: SessionM
         return
 
     model = ws.query_params.get("model") or ""
-    if cfg.auth.require_model and not model:
-        log.warning("[v3ws] 握手缺少 model 参数, 已拒绝: remote=%s", remote)
-        await _reject(ws, CLOSE_POLICY_VIOLATION, "missing model query parameter")
-        return
-
-    ok, token = _authorized(cfg, ws.headers)
-    if not ok:
-        log.warning("[v3ws] 握手鉴权失败, 已拒绝: remote=%s, token=%s", remote, _mask(token))
-        await _reject(ws, CLOSE_POLICY_VIOLATION, "invalid api key")
-        return
 
     if not manager.try_acquire():
         log.error("[v3ws] 并发会话已达上限 %d, 拒绝新连接: remote=%s, model=%s",
@@ -285,30 +284,11 @@ async def _read_loop(ws: WebSocket, session: OmniSession, cfg: AdapterConfig) ->
             return CLOSE_NORMAL
 
 
-def _authorized(cfg: AdapterConfig, headers) -> Tuple[bool, str]:  # noqa: ANN001 - Starlette Headers
-    """校验 ``Authorization: Bearer <key>``；未配置 api_keys 时内网免鉴权"""
-    raw = headers.get("authorization") or ""
-    token = raw[7:].strip() if raw.lower().startswith("bearer ") else raw.strip()
-    if not cfg.auth.api_keys:
-        if token:
-            log.debug("[v3ws] 未配置 auth.api_keys, 内网免鉴权放行(token 已忽略)")
-        else:
-            log.warning("[v3ws] 未配置 auth.api_keys 且客户端未携带凭证: 仅限可信内网使用")
-        return True, token
-    return (token in cfg.auth.api_keys), token
-
-
 def _remote(ws: WebSocket) -> str:
     client = ws.scope.get("client")
     if not client:
         return "-"
     return f"{client[0]}:{client[1]}"
-
-
-def _mask(token: str) -> str:
-    if not token:
-        return "<empty>"
-    return f"***{token[-4:]}" if len(token) > 4 else "***"
 
 
 async def _reject(ws: WebSocket, code: int, reason: str) -> None:

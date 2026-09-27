@@ -9,7 +9,7 @@
 # 变量映射：.env 的简短名 → 容器内 V3WS_* 分层配置（见 environment 段）。
 #
 # 用法：
-#   cp .env.example .env && vi .env      # 填 BACKEND_URL / API_KEY / SERVED_MODEL 等
+#   cp .env.example .env && vi .env      # 填 BACKEND_URL / BACKEND_API_KEY / SERVED_MODEL 等
 #   docker compose up -d                 # 或 ./scripts/run-image.sh（可顺带导入镜像 tar）
 #   docker compose ps && docker compose logs -f
 #   docker compose down                  # 停止并移除
@@ -30,13 +30,24 @@ services:
     environment:
       # ---- 内网 Omni 推理服务（OpenAI 兼容 HTTP 端点，必填）----
       V3WS_BACKEND__BASE_URL: ${BACKEND_URL:?请在 .env 设置 BACKEND_URL，例如 http://10.0.0.12:8091/v1}
-      # 后端自身的鉴权 key；多数自部署端点不校验，保持 EMPTY 即可
+      # 上游模型服务的鉴权 key（适配层→模型）：自部署端点通常免校验可留 EMPTY，
+      # 连百炼等云端点必须填真实 API Key，否则上游返回 401 Invalid API-key
       V3WS_BACKEND__API_KEY: ${BACKEND_API_KEY:-EMPTY}
-      # ---- 握手鉴权：Java 智能体的 api_key 需与此一致（默认值是弱口令，生产务必改）----
-      V3WS_AUTH__API_KEYS: '["${API_KEY:-sk-intranet-please-change-me}"]'
-      # ---- Java 固定模型名 → 内网注册名映射（由 SERVED_MODEL 自动构造，Java 侧 model 不用改）----
+      # ---- 上游模型名：适配层一律用 SERVED_MODEL 请求上游，忽略客户端握手传来的 ?model= ----
+      # Java 侧 model 字段保持云模型名（qwen3-omni-flash-realtime 等）即可、零改动；
+      # 换上游模型只改 .env 的 SERVED_MODEL 再 up -d（纯配置，无需重建镜像）
       V3WS_MODEL__DEFAULT_MODEL: ${SERVED_MODEL:-qwen3-omni}
-      V3WS_MODEL__ALIASES: '{"qwen3-omni-flash-realtime":"${SERVED_MODEL:-qwen3-omni}","qwen-omni-turbo-realtime":"${SERVED_MODEL:-qwen3-omni}"}'
+      # ---- 工具透传开关（Function Calling 总开关）：是否把 Java 侧注册的 tools 透传给推理服务 ----
+      # true 时推理服务须 serve 时加 --enable-auto-tool-choice --tool-call-parser，否则携带 tools 的请求被直接 400；
+      # 内网推理服务未加该参数时在 .env 设 TOOLS_ENABLED=false 降级为普通对话（Java 侧技能不再触发）
+      V3WS_BACKEND__TOOLS_ENABLED: ${TOOLS_ENABLED:-true}
+      # ---- 音频入参/出参风格：回退默认沿用内网自部署 vLLM-Omni 约定（audio_url / 不下发 audio 参数 / pcm）----
+      # 连阿里云百炼(DashScope)兼容模式时，在 .env 覆盖为 dashscope / true / wav（.env.example 已按百炼预填）：
+      #   百炼只认 input_audio 且 data 需空 MIME 的 "data:;base64," 前缀，并必须下发 audio{voice,format}、语音输出 wav，
+      #   否则报 400 Invalid value: audio_url 或有文字没声音。dashscope 为镜像内代码分支，改后须重建镜像。
+      V3WS_BACKEND__AUDIO_INPUT_STYLE: ${AUDIO_INPUT_STYLE:-audio_url}
+      V3WS_BACKEND__AUDIO_PARAM: ${AUDIO_PARAM:-false}
+      V3WS_BACKEND__AUDIO_FORMAT: ${AUDIO_FORMAT:-pcm}
       # ---- 并发闸门：超限以 1013(Try Again Later) 拒绝握手 ----
       V3WS_SERVER__MAX_SESSIONS: ${MAX_SESSIONS:-32}
     # 可选：挂载本地 adapter.yaml 覆盖镜像内默认配置（调 VAD/历史/输出等高级项时启用）

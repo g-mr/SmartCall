@@ -68,8 +68,8 @@ def check_config() -> bool:
         if actual != expect:
             print("[check] model.%s=%s, 必须为 %d（Java 侧硬编码）" % (label, actual, expect))
             ok = False
-    if not cfg.model.aliases:
-        print("[check] model.aliases 为空, Java 侧模型名无法映射到本地模型")
+    if not cfg.model.default_model:
+        print("[check] model.default_model 为空, 适配层无法确定请求上游用哪个模型")
         ok = False
     print("[check] 配置加载: %s" % ("通过" if ok else "失败"))
     return ok

@@ -1,0 +1,27 @@
+# =============================================================================
+# v3ws 适配层 —— 行尾(EOL)与二进制规范
+# -----------------------------------------------------------------------------
+# 本目录整体部署到 Linux 服务器执行，永不在 Windows 本机运行。
+# 强制所有文本文件在「仓库存储」与「工作区检出」时都用 LF：
+#   · .gitattributes 的 eol 优先级高于 core.autocrlf；
+#   · 随仓库提交，对任何机器、任何克隆者永久生效。
+# 从而根治 Windows(autocrlf=true) 检出成 CRLF、上传服务器后无法执行的问题：
+#   · shebang 变成 "#!/usr/bin/env bash\r"  ->  env: 'bash\r': No such file or directory
+#   · "set -euo pipefail\r"                 ->  set: pipefail: invalid option name
+# =============================================================================
+
+# 本目录所有文本文件：仓库与工作区统一 LF（未来新增文件自动适用）
+* text=auto eol=lf
+
+# Windows 本地联调脚本例外：保持 CRLF（仅本机用，不上服务器）
+*.ps1 text eol=crlf
+
+# 二进制文件：禁止任何行尾转换，避免损坏
+*.pyc binary
+*.pyo binary
+*.wav binary
+*.pcm binary
+*.png binary
+*.jpg binary
+*.jpeg binary
+*.ico binary

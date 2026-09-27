@@ -34,7 +34,7 @@ public class ConditionGranter implements NodeGranter<UserIntent.Node.ConditionNo
         for (UserIntent.Node.ConditionNode.Condition condition : list) {
             if (Fc.isNotBlank(condition.getCondition()) && !StrUtil.equalsIgnoreCase(condition.getCondition(), "else")){
                 Expression expression = parser.parseExpression(condition.getCondition());
-                boolean is = expression.getValue(nodeContext.getContext(), Boolean.TYPE);
+                boolean is = Boolean.TRUE.equals(expression.getValue(nodeContext.getContext(), Boolean.TYPE));
                 if (is) {
                     resultCondition = condition;
                     break;

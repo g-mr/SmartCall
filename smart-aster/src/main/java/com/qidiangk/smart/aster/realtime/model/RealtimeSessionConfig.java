@@ -83,7 +83,8 @@ public class RealtimeSessionConfig {
      * <br/>
      * Omni:turnDetectionType(server_vad/semantic_vad);
      * <br/>
-     * Audio:enableSpeechEmotion/maxHistoryTurns/turnDetectionType(server_vad/smart_turn)
+     * Audio:enableSpeechEmotion/maxHistoryTurns/turnDetectionType(server_vad/smart_turn)/
+     * voiceprintAudioUrls(仅smart_turn,说话人增强声纹URL,≤5个)/enableSearch(联网搜索,与tools互斥)/searchEnableSource(返回搜索来源)
      */
     @Schema(description = "模型特异性参数")
     private Map<String, Object> modelParams = new HashMap<>(0);

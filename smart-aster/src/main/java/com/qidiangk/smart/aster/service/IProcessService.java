@@ -2,12 +2,16 @@ package com.qidiangk.smart.aster.service;
 
 import com.qidiangk.smart.aster.constants.CallMessageTypeEnum;
 import com.qidiangk.smart.aster.constants.CallRouteProcessEnum;
+import com.qidiangk.smart.aster.dbs.entity.agent.AgentDO;
+import com.qidiangk.smart.aster.dbs.entity.agent.AgentProfileDO;
 import com.qidiangk.smart.aster.dbs.entity.asterisk.EndpointsDO;
 import com.qidiangk.smart.aster.pojo.UserIntent;
 import com.qidiangk.smart.aster.pojo.dto.ActionDTO;
 import top.jpower.core.asterisk.agi.fastagi.support.AgiSupport;
 
 import java.util.List;
+import java.util.Map;
+import java.util.Optional;
 
 /**
  * 流程上使用的服务
@@ -54,7 +58,10 @@ public interface IProcessService {
      *
      * @param agentId    智能体ID
      * @param agiSupport
+     * @param outParams 外呼参数
      * @author mr.g
      **/
-    void realtime(String agentId, AgiSupport agiSupport);
+    void realtime(String agentId, AgiSupport agiSupport, Map<String, Object> outParams);
+
+    Optional<AgentProfileDO> applyProfilePlaceholders(AgentDO agent);
 }

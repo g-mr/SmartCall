@@ -1,0 +1,79 @@
+# =============================================================================
+# Qwen3-ASR WebSocket 适配层 —— 生产部署编排（仅适配层，不含模型侧）
+# -----------------------------------------------------------------------------
+# 这里只编排一个纯 CPU 的协议适配层服务。模型侧（内网 Qwen3-ASR-1.7B 的 vLLM
+# OpenAI 兼容 HTTP 端点）已在别处部署完毕，通过同目录 .env 里的 BACKEND_URL 指向它
+# 即可——compose 不启动任何模型，也不含任何 GPU / 推理框架（torch / vllm 等）。
+#
+# 所有关键参数集中在 .env（由 .env.example 复制而来），改配置无需动本文件。
+# 变量映射：.env 的简短名 → 容器内 ASRWS_* 分层配置（见 environment 段）。
+#
+# 职责分离：本文件只做「运行编排」，不构建镜像。镜像须先用同目录 Dockerfile 独立构建
+#   （外网机器构建 → docker save/push → 内网机器 docker load/pull），构建命令见 Dockerfile 头部。
+#
+# 用法：
+#   cp .env.example .env && vi .env      # 填 BACKEND_URL / SERVED_MODEL / BACKEND_API_KEY 等
+#   docker compose up -d                 # 复用/拉取已构建镜像并后台启动（不触发构建）
+#   docker compose ps && docker compose logs -f asr
+#   docker compose down                  # 停止并移除
+#
+# Java 侧零改动接入：把 ivr.dashscope.websocket-url 指向
+#   ws://<本机IP>:${HOST_PORT}/api-ws/v1/realtime
+# 即可（详见 README.md）。
+# =============================================================================
+
+services:
+  asr:
+    # 运行镜像：必须预先构建/加载到本机——本文件只做编排、不含任何构建逻辑。
+    #   构建步骤见同目录 Dockerfile 头部与 README「生产部署」；外网构建 → docker save →
+    #   内网 docker load（或推/拉私有仓库）后再 docker compose up -d。
+    #   若本机与仓库均无此镜像，compose 会尝试拉取并失败——这正是「先构建、后运行」的预期。
+    image: ${IMAGE:-smartcall/qwen3-asr-ws}:${TAG:-1.0.0}
+    container_name: ${CONTAINER_NAME:-qwen3-asr-ws}
+    # init 托管 PID 1，确保 SIGTERM 优雅关闭：进行中的转写能发完 completed 再断开
+    init: true
+    restart: unless-stopped
+    ports:
+      # 宿主机端口 → 容器内固定 8091
+      # Java 侧 ivr.dashscope.websocket-url 填 ws://<本机IP>:${HOST_PORT}/api-ws/v1/realtime
+      - "${HOST_PORT:-8091}:8091"
+    environment:
+      # ---- 内网 Qwen3-ASR 推理服务（vLLM OpenAI 兼容端点，必填）----
+      # 例如 vllm serve Qwen/Qwen3-ASR-1.7B --host 0.0.0.0 --port 8000 → http://10.0.0.21:8000/v1
+      ASRWS_BACKEND__BASE_URL: ${BACKEND_URL:?请在 .env 设置 BACKEND_URL，例如 http://10.0.0.21:8000/v1}
+      # 上游模型服务鉴权 key（适配层→模型）：自部署 vLLM 端点通常免校验可留 EMPTY
+      ASRWS_BACKEND__API_KEY: ${BACKEND_API_KEY:-EMPTY}
+      # ---- 上游模型名：适配层一律用 SERVED_MODEL 请求上游，忽略 Java 握手传来的 ?model= ----
+      # 须与 vLLM serve 时注册/暴露的模型名一致；Java 侧 model 保持云名(qwen3-asr-flash-realtime)即可、零改动
+      ASRWS_MODEL__DEFAULT_MODEL: ${SERVED_MODEL:-Qwen/Qwen3-ASR-1.7B}
+      # ---- 上行 PCM 采样率：须与 Java 侧 DashScopeProperty.AsrOption.sampleRate 一致（电话默认 8000）----
+      ASRWS_MODEL__INPUT_SAMPLE_RATE: ${INPUT_SAMPLE_RATE:-8000}
+      # 送模型前重采样到的速率（Qwen3-ASR 按 16kHz 提特征）；设 0 表示不重采样
+      ASRWS_MODEL__TRANSCRIBE_SAMPLE_RATE: ${TRANSCRIBE_SAMPLE_RATE:-16000}
+      # ---- 用户音频入参风格（须与内网推理服务约定一致）----
+      #   audio_url   → vLLM/Qwen3-ASR 官方示例（默认）
+      #   input_audio → OpenAI 原生
+      #   dashscope   → 阿里云百炼兼容模式（data:;base64, 前缀）
+      ASRWS_BACKEND__AUDIO_INPUT_STYLE: ${AUDIO_INPUT_STYLE:-audio_url}
+      # 是否以 SSE 流式接收识别文本（支撑中间预览 .text 事件）；false 则一次性拿整句
+      ASRWS_BACKEND__STREAM: ${BACKEND_STREAM:-true}
+      # ---- 服务端 VAD（Java 侧 enableTurnDetection=true，强依赖服务端断句）----
+      # auto: 依次探测 silero → webrtc → energy；断句静音时长对应 AsrOption.maxEndSilence
+      ASRWS_VAD__PROVIDER: ${VAD_PROVIDER:-auto}
+      ASRWS_VAD__SILENCE_DURATION_MS: ${MAX_END_SILENCE:-800}
+      # ---- 并发闸门：超限以 1013(Try Again Later) 拒绝握手 ----
+      ASRWS_SERVER__MAX_SESSIONS: ${MAX_SESSIONS:-64}
+      # 单后端并发转写上限（保护 GPU）
+      ASRWS_BACKEND__MAX_CONCURRENT_REQUESTS: ${MAX_CONCURRENT_REQUESTS:-32}
+      # 日志级别：DEBUG 可打印上游请求体与逐帧事件，联调期用
+      ASRWS_SERVER__LOG_LEVEL: ${LOG_LEVEL:-INFO}
+    # 可选：挂载本地 asr.yaml 覆盖镜像内默认配置（调 VAD/预览/超时等高级项时启用）
+    # volumes:
+    #   - ./config/asr.yaml:/app/config/asr.yaml:ro
+    logging:
+      driver: json-file
+      options:
+        max-size: "10m"
+        max-file: "3"
+    # 存活探针沿用镜像内 HEALTHCHECK（tools/healthcheck.py，只判本进程能否应答）；
+    # docker compose ps 会显示 (healthy)。就绪探针可用 curl http://<IP>:${HOST_PORT}/healthz

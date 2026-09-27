@@ -4,8 +4,8 @@
 # 加载优先级：本文件 < V3WS_* 环境变量 < 命令行参数
 # 环境变量按字段路径映射，双下划线分隔层级，例如：
 #   V3WS_SERVER__PORT=8090
-#   V3WS_BACKEND__BASE_URL=http://10.0.0.11:8091/v1
-#   V3WS_MODEL__ALIASES={"qwen3-omni-flash-realtime":"/models/Qwen3-Omni-30B-A3B-Instruct"}
+#   V3WS_BACKEND__BASE_URL=http://10.0.0.11:8400/v1
+#   V3WS_MODEL__DEFAULT_MODEL=qw3-omni   # 适配层请求上游的唯一模型名，须与推理侧注册名一致
 # 未列出的项一律使用 app/config.py 中的默认值。
 # =============================================================================
 
@@ -27,36 +27,42 @@ server:
   session_idle_timeout_s: 900
   # 单条上行 WS 文本帧上限（字节）。100ms@16kHz PCM Base64 后约 4.3KB，4MB 已极宽裕
   max_message_bytes: 4194304
+  # ⚠ 临时诊断级别：排查偶发音频异常（外语感/乱码/交替失真）期间开启 DEBUG。
+  #   会打出每个 SSE 帧的 modality/choices 概况、每个音频块的字节对齐/采样率/Base64 状态、
+  #   以及轮末的音频通道全景汇总，日志量约为 INFO 的 20~50 倍；问题定位后务必改回 INFO，
+  #   否则长通话会显著增加磁盘 IO 与日志检索成本。
+  #   也可用环境变量临时覆盖：V3WS_SERVER__LOG_LEVEL=DEBUG（无需改本文件）。
   log_level: INFO
 
 # -----------------------------------------------------------------------------
-# 握手鉴权
-# DashScope Java SDK 固定携带 `Authorization: Bearer <apikey>`，
-# 智能体配置里的 api-key 字段即会原样送过来，可直接复用为内网口令。
-# -----------------------------------------------------------------------------
-auth:
-  # 留空 = 内网免鉴权（会打印告警）。生产建议至少配置一个随机串
-  api_keys: []
-  #   - "sk-intranet-please-change-me"
-  # 是否强制要求握手 URL 携带 ?model= 参数
-  require_model: false
-
-# -----------------------------------------------------------------------------
 # 模型与音频规格
-# ⚠ 采样率不可改：BailianRealtimeOmniV3Adapter 硬编码 INPUT_RATE=16000 / OUTPUT_RATE=24000，
-#   Java 端上行已把 8kHz 电话音频 2 倍升采样为 16kHz，下行播放器按 24kHz 降采样。
+# ⚠ 下面两个采样率是**默认/兜底值**，会被客户端 session.update 的嵌套声明逐会话协商覆盖
+#   （见 SessionState.merge）：
+#   · BailianRealtimeOmniV3Adapter（扁平报文，不带嵌套 audio.*.format）：上行已把 8kHz 电话音频
+#     2 倍升采样为 16kHz、下行按 24kHz 源采样，故沿用默认 INPUT=16000 / OUTPUT=24000；
+#   · BailianRealtimeAdapter(Omni 系列电话直连话路，嵌套 audio.{input,output}.format.sample_rate)：
+#     上行**原样 8kHz 不升采样**、下行播放器固定 8kHz，适配层据嵌套声明协商为 INPUT=8000 / OUTPUT=8000。
+#   上行与下行两个方向都必须协商：漏掉上行会让 8kHz 被当 16kHz → 用户语音变速变调，模型听不懂
+#   （答非所问/反复重播开场白）、ASR 转写失败、VAD 时间轴压缩一半。
 # -----------------------------------------------------------------------------
 model:
-  # 内网推理服务对外注册/暴露的模型名（适配层发起 HTTP 调用时使用，须与推理侧一致）
-  default_model: Qwen/Qwen3-Omni-30B-A3B-Instruct
-  # Java 侧下发的模型名 → 实际模型名。
-  # BailianRealtimeOmniV3Adapter.supports() 只认下面两个名字（精确小写匹配），
-  # 因此内网部署时智能体的「模型」字段必须沿用其一，只改 url，Java 代码零改动。
-  aliases:
-    qwen3-omni-flash-realtime: Qwen/Qwen3-Omni-30B-A3B-Instruct
-    qwen-omni-turbo-realtime: Qwen/Qwen3-Omni-30B-A3B-Instruct
+  # 上游推理服务对外注册/暴露的模型名，也是适配层请求上游时使用的唯一模型名（须与推理侧一致）。
+  # 无论客户端（Java 智能体 / 探针 / 任意 Realtime SDK）握手 ?model= 填什么，适配层都统一
+  # 改用这里的 default_model 请求上游（部署侧由 .env 的 SERVED_MODEL 注入）。因此内网部署只需
+  # 保证本项与推理侧注册名一致；Java 侧 model 字段保持云模型名即可、零改动。
+  default_model: qwen3-omni
+  # 上行为**兜底默认值**：仅当客户端未声明嵌套 audio.input.format.sample_rate 时生效（如 V3 扁平报文）。
+  # 电话直连话路会被协商覆盖为 8000（Java BailianRealtimeSession 对 Omni 系列原样上送 8kHz、不升采样）。
   input_sample_rate: 16000
   output_sample_rate: 24000
+  # 上游模型**实际产出**音频的源采样率（重采样到 output_sample_rate 前的真实速率）。
+  # 留空(null)= 自动从每段 WAV 的 RIFF/fmt 头检测真实源率，并让流式续帧（无头裸 PCM）继承
+  #   首帧检测到的源率——这是「回复语音低沉、缓慢（像放慢半速的粗嗓）」的根因修复：
+  #   vLLM-Omni 流式只在**首帧**带 WAV 头，续帧是无头裸 PCM；旧逻辑续帧一律按 output_sample_rate(24000)
+  #   兜底，当模型真实源率是 48000 时就漏掉重采样，续帧被当成 24kHz 播放 → 半速、低八度。
+  # 仅当上游返回**裸 PCM 且从不带 WAV 头**、自动检测拿不到源率时，才在此显式填真实值（如 48000）。
+  # ⚠ 填错会导致整体变调变速；不确定就留空交给自动检测，再看日志「检测到上游音频源采样率=xxxHz」核对。
+  backend_audio_sample_rate: null
   # 默认音色，可被 session.update 的 voice 覆盖。
   # Qwen3-Omni 内置音色：Chelsie / Ethan / Nofish / Jennifer / Ryan / Katerina / Elias / Jada / Dylan
   voice: Chelsie
@@ -69,7 +75,7 @@ model:
 backend:
   provider: openai_http
   # 内网 Omni 推理服务已部署并暴露 OpenAI 兼容 HTTP 端点，这里只填它的访问地址：
-  base_url: http://127.0.0.1:8091/v1
+  base_url: http://192.168.3.242:8000/v1
   endpoint: /chat/completions
   api_key: EMPTY
   connect_timeout_s: 10
@@ -77,25 +83,40 @@ backend:
   timeout_s: 180
 
   # 生成参数（Qwen3-Omni 官方推荐值）
-  temperature: 0.7
+  temperature: 0.4
   top_p: 0.8
   max_tokens: 1024
   repetition_penalty: 1.0
   seed: null
 
-  # 透传给推理服务的额外请求体字段，优先级最高（可覆盖上面任何键）。常见用法：
-  #   extra_body:
-  #     chat_template_kwargs: {enable_thinking: false}   # 关闭思考链，降低首包延迟
-  extra_body: {}
+  # 透传给推理服务的额外请求体字段，优先级最高（可覆盖上面任何键）。
+  # ⚠ Qwen3-Omni 默认开启思考链（enable_thinking=true），会导致：
+  #   1) ASR 转写膨胀（实测 875 字思考链 vs 10 字有效转写）→ 转写超时；
+  #   2) 模型回复携带 <think>...</think> 块 → 污染对话历史与用户侧文本；
+  #   3) 思考链占用大量 token → 首包延迟显著增加。
+  # 因此默认关闭思考链。openai_http.py 内置流式剥离器作为兜底，
+  # 即使模型侧未生效也能保证下游干净。
+  extra_body:
+    chat_template_kwargs:
+      enable_thinking: false
 
-  # 是否下发 OpenAI 风格 audio 参数 {voice, format}。
-  # 部分推理框架只认 modalities，未识别字段有被请求体校验直接 400 的风险，故默认关闭；
-  # 确认所用版本支持后再置 true（音色即 model.voice，可被 session.update 的 voice 覆盖）
-  audio_param: false
-  audio_format: pcm
-  # 用户音频入参风格（取决于内网推理框架接受哪种）：
-  #   audio_url   → {"type":"audio_url","audio_url":{"url":"data:audio/wav;base64,..."}}  ← 多数 Omni 部署示例
-  #   input_audio → {"type":"input_audio","input_audio":{"data":<wav-base64>,"format":"wav"}}  ← OpenAI 原生
+  # 是否把客户端注册的 tools 透传给推理服务（Function Calling 总开关）。
+  # vLLM 系推理服务须 serve 时加 --enable-auto-tool-choice --tool-call-parser <parser>，
+  # 否则携带 tools 的请求会被直接 400（"auto" tool choice requires ...）；
+  # 内网推理服务未加该参数或模型工具能力未验证时置 false 降级为普通对话，
+  # 语音链路不再被技能注册阻断（代价：Java 侧技能不再触发）
+  tools_enabled: true
+
+  # 音频合成参数 audio{voice,format=wav,language=zh}：由 openai_http.py 的 _build_payload 在每个需合成
+  # 音频(wants_audio)的轮次无条件注入，voice 取 session.update 的 voice（为空回退 model.voice=Chelsie），
+  # format/language 固定 wav/zh；音色与语言另经顶层 additional_information:{speaker,language} 透传给模型。
+  # 已无 audio_param / audio_format 开关（历史上用于按需下发 OpenAI 风格 audio 参数，现已合并为无条件注入）。
+  # ⚠ 若上游端点对未识别的 audio 字段严格校验，可能返回 400——首轮上线请留意适配层日志。
+  # 用户音频入参风格（默认 audio_url 面向自部署 vLLM-Omni；连百炼须改 dashscope）：
+  #   audio_url   → {"type":"audio_url","audio_url":{"url":"data:audio/wav;base64,..."}}  ← 多数自部署 vLLM-Omni 示例
+  #   input_audio → {"type":"input_audio","input_audio":{"data":<裸 wav-base64>,"format":"wav"}}  ← OpenAI 原生
+  #   dashscope   → {"type":"input_audio","input_audio":{"data":"data:;base64,<wav-base64>","format":"wav"}}  ← 阿里云百炼
+  #                 （百炼不接受 audio_url，否则报 400 Invalid value: audio_url；data 必须带空 MIME 前缀）
   audio_input_style: audio_url
   # 单后端并发请求上限：保护 GPU，超出的会话请求在适配层内排队而非打爆推理服务
   max_concurrent_requests: 32
@@ -127,8 +148,13 @@ vad:
   silence_duration_ms: 700
   prefix_padding_ms: 300
   interrupt_response: true
-  # 短于该时长的语音段按噪声丢弃，抑制咳嗽/敲击导致的误打断
+  # 短于该时长的语音段按噪声丢弃，抑制咳嗽/敲击导致的误打断。
+  # 注意：该值同时是 speech_started（破坏性打断）的持续语音门槛，过小会让回声碎片触发空打断
   min_speech_ms: 250
+  # 机器人播放期的打断护栏时长（ms）：回声只可能在下行播放期间窜入上行，此窗口内要求
+  # 更长的持续语音才认定为真实打断。内网电话线路回声明显时调大（如 600~800），
+  # 线路干净或需极灵敏抢话时调小；0 表示与 min_speech_ms 一致（不额外收紧）
+  barge_in_min_speech_ms: 600
   # 单句最长时长，超时强制断句，防止持续讲话或长噪卡死轮次
   max_utterance_ms: 30000
   # energy 回退实现的 RMS 阈值（16bit 幅值）

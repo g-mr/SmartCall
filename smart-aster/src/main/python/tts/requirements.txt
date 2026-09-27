@@ -1,0 +1,41 @@
+# -*- coding: utf-8 -*-
+# ⚠ 第一行的编码声明不可删除：Windows 中文环境下 pip 默认按 GBK 解码本文件，
+#   缺少该声明会导致 UnicodeDecodeError 而安装失败（PEP 263 coding cookie）。
+# =============================================================================
+# Qwen3-TTS WebSocket 适配层 —— 核心依赖（必装）
+# -----------------------------------------------------------------------------
+# 安装：  pip install -r requirements.txt
+# 运行时：Python >= 3.9（推荐 3.10 / 3.11）；仅在 Linux 服务器运行，无需适配 Windows。
+#
+# 内网离线部署：先在有网机器上
+#   pip download -r requirements.txt -d ./wheels --python-version 311 --only-binary=:all:
+# 再把 wheels/ 拷进内网执行
+#   pip install --no-index --find-links ./wheels -r requirements.txt
+# =============================================================================
+
+# ASGI 应用框架：WebSocketRoute / Route / 生命周期钩子
+starlette>=0.37
+
+# ASGI 服务器。[standard] 附带 uvloop(非 Windows)、httptools、websockets、wsproto、watchfiles
+uvicorn[standard]>=0.29
+
+# 对接内网 Qwen3-TTS 推理服务的 OpenAI 兼容 HTTP 端点（/v1/audio/speech，含 SSE 流式）
+httpx>=0.27
+
+# config/tts.yaml 解析
+PyYAML>=6.0
+
+# PCM 采样点运算：24kHz→8kHz 重采样、音量增益、切片、正弦音生成
+numpy>=1.24
+
+
+# =============================================================================
+# 可选依赖 —— 按需选装。代码为延迟导入，缺包时自动降级并打印告警，不会启动失败。
+# =============================================================================
+#
+# ---- 高质量流式重采样（上游 24kHz → 下行 8kHz 电话音频）----
+# soxr 提供带内部状态的 ResampleStream，跨块相位连续、音质最佳；
+# 不装则回退 numpy 线性插值（携带上一块末样本消除边界跳变，电话播报一般够用）
+# soxr>=0.3
+#
+# ⚠ TTS 适配层不含 VAD（无上行音频断句需求），故无需 webrtcvad / silero-vad 等依赖。

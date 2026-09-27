@@ -32,6 +32,10 @@ log = logging.getLogger("v3ws.asr")
 # 部分模型会在转写里夹带富文本标签（语言/情绪/事件），下发前需剔除
 _RICH_TOKEN = re.compile(r"<\|[^|]{1,32}\|>")
 
+# Omni 复用为 ASR 时偶尔不转写而“续写对话”，在结果前带上角色前缀（如 "Assistant: 嗯。"）。
+# 该前缀会随用户转写落到历史与 Java 侧音文对账，需在清洗时剔除
+_ROLE_PREFIX = re.compile(r"^\s*(?:assistant|user|system|bot|助手|机器人|用户)\s*[:\uff1a]\s*", re.IGNORECASE)
+
 
 class Transcriber(abc.ABC):
     """转写器接口（实现必须线程安全，推理不得阻塞事件循环）"""
@@ -102,4 +106,11 @@ def create_transcriber(cfg: AdapterConfig, backend=None) -> Transcriber:  # noqa
 def _clean(text: Optional[str]) -> str:
     if not text:
         return ""
-    return _RICH_TOKEN.sub("", text).strip()
+    cleaned = _RICH_TOKEN.sub("", text).strip()
+    # 剔除模型误带的角色前缀（可能多层嵌套，如 "Assistant: User: ..."，最多剥几次）
+    for _ in range(3):
+        stripped = _ROLE_PREFIX.sub("", cleaned).strip()
+        if stripped == cleaned:
+            break
+        cleaned = stripped
+    return cleaned

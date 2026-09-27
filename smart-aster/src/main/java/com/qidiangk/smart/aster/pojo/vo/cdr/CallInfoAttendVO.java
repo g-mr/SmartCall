@@ -22,6 +22,9 @@ public class CallInfoAttendVO extends CallTransferInfoDO {
     @Schema(description = "用户手机号、内部通话的主叫")
     private String phone;
 
+    @Schema(description = "用户画像姓名")
+    private String userProfileName;
+
     @Schema(description = "中继线路")
     private String channelLine;
 

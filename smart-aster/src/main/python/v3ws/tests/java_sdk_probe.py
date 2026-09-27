@@ -353,7 +353,7 @@ async def run(args: argparse.Namespace) -> int:
 def main(argv: Optional[List[str]] = None) -> int:
     parser = argparse.ArgumentParser(prog="java_sdk_probe", description="Qwen3-Omni WS 适配层现场验收探针")
     parser.add_argument("--url", required=True, help="适配层 WS 地址, 如 ws://10.0.0.11:8090/api-ws/v1/realtime")
-    parser.add_argument("--api-key", default="", help="对应 auth.api_keys 中的一项；服务端未开启鉴权时可省略")
+    parser.add_argument("--api-key", default="", help="仅用于模拟 Java SDK 携带 Authorization 头；适配层内网免鉴权，可省略")
     parser.add_argument("--model", default="qwen3-omni-flash-realtime",
                         help="握手 ?model= 参数，须是 Java 侧 Adapter.supports() 认得的名字")
     parser.add_argument("--audio", default="", help="用户语音素材(16bit WAV, 任意采样率)；缺省则合成类语音信号")

@@ -26,7 +26,7 @@ scripts/
 README.md
 
 # 部署编排与密钥：均在宿主机使用，绝不进镜像
-# （.env 含鉴权口令；dist/ 是 build-image.sh 导出的镜像 tar，体积大）
+# （.env 含上游模型密钥；dist/ 是 build-image.sh 导出的镜像 tar，体积大）
 docker-compose.yml
 .env
 .env.example

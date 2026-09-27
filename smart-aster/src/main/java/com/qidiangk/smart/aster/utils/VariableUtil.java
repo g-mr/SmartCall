@@ -1,5 +1,6 @@
 package com.qidiangk.smart.aster.utils;
 
+import cn.hutool.core.collection.ListUtil;
 import cn.hutool.core.convert.Convert;
 import cn.hutool.core.date.DatePattern;
 import cn.hutool.core.date.DateUtil;
@@ -11,17 +12,23 @@ import cn.hutool.json.JSON;
 import cn.hutool.json.JSONUtil;
 import com.qidiangk.smart.aster.constants.MethodEnum;
 import com.qidiangk.smart.aster.constants.VariableTypeEnum;
+import com.qidiangk.smart.aster.dbs.entity.agent.AgentDO;
+import com.qidiangk.smart.aster.dbs.entity.agent.AgentProfileDO;
 import com.qidiangk.smart.aster.dbs.entity.variable.VariableDO;
 import com.qidiangk.smart.aster.pojo.dto.VariableInfoDTO;
 import lombok.experimental.UtilityClass;
 import lombok.extern.slf4j.Slf4j;
 import org.apache.commons.text.StringSubstitutor;
+import top.jpower.core.util.constants.StringPool;
 import top.jpower.core.util.utils.Fc;
 import top.jpower.core.util.utils.JsonUtil;
 import top.jpower.core.util.utils.MapUtil;
+import top.jpower.core.util.utils.StringUtil;
 
 import java.util.HashMap;
+import java.util.List;
 import java.util.Map;
+import java.util.stream.Collectors;
 
 /**
  * 动态变量值类型转换工具
@@ -38,6 +45,11 @@ public class VariableUtil {
     public final int HTTP_TIMEOUT_MS = 5000;
     /** 取不到值时的占位默认值 */
     public final String DEFAULT_VALUE = "无";
+
+    /** 用户画像占位符前缀，形如 ${用户画像.<画像模版ID>.<画像名称>} */
+    private static final String PROFILE_PLACEHOLDER_PREFIX = "用户画像";
+    /** 用户画像占位符起始标记（用于快速判定 + subBetweenAll 抽取主体） */
+    private static final String PROFILE_PLACEHOLDER_START = "${" + PROFILE_PLACEHOLDER_PREFIX + ".";
 
     /**
      * 按变量类型转换值，类型为 null 或未知时原值返回
@@ -134,11 +146,94 @@ public class VariableUtil {
             log.warn("[Variable] 变量 {} JSON路径 {} 无效, 替换为\"无\"", variableName, info.getValue());
         }
         try {
-            return VariableUtil.convert(value, VariableTypeEnum.of(info.getType()));
+            Object converted = VariableUtil.convert(value, VariableTypeEnum.of(info.getType()));
+            if (Fc.isNull(converted)) {
+                log.warn("[Variable] 变量 {} 类型转换结果为空, label={}, type={}, value={}, 替换为\"无\"", variableName, info.getLabel(), info.getType(), value);
+                return DEFAULT_VALUE;
+            }
+            return converted;
         } catch (Exception e) {
             log.warn("[Variable] 变量 {} 类型转换失败, label={}, type={}, value={}, 替换为\"无\"", variableName, info.getLabel(), info.getType(), value);
             return DEFAULT_VALUE;
         }
+    }
+
+    /**
+     * 获取占位符中的key
+     *
+     * @param namePlaceholder 占位符字面量，例如 {@code ${123.姓名}}
+     * @return 命中的姓名值；占位符为空/非法或未命中时返回空串
+     */
+    public String getNamePlaceholderKey(String namePlaceholder) {
+        if (Fc.isBlank(namePlaceholder)) {
+            return "";
+        }
+        String trimmed = namePlaceholder.trim();
+        if (!trimmed.startsWith("${") || !trimmed.endsWith("}") || trimmed.length() <= 3) {
+            return "";
+        }
+        return trimmed.substring(2, trimmed.length() - 1);
+    }
+
+    /**
+     * 从占位符主体（形如 {@code <ID>.<名称>}）中提取ID。
+     *
+     * @param body 占位符主体
+     * @return ID
+     */
+    public Long parseId(String body) {
+        if (Fc.isBlank(body)) {
+            return null;
+        }
+        List<String> parts = StringUtil.split(body, StringPool.DOT);
+        if (Fc.isEmpty(parts) || Fc.isBlank(parts.get(0))) {
+            return null;
+        }
+        try {
+            return Long.parseLong(parts.get(0).trim());
+        } catch (NumberFormatException e) {
+            return null;
+        }
+    }
+
+    /**
+     * 从提示词中抽取所有形如 {@code ${用户画像.<ID>.<名称>}} 的主体部分（不包含前后缀）。
+     *
+     * @param instructions 提示词原文
+     * @return 占位符主体列表；instructions 为空或未命中时返回空列表（非 {@code null}）
+     */
+    public List<String> queryProfileIdFirst(String instructions) {
+        if (Fc.isBlank(instructions) || !instructions.contains(PROFILE_PLACEHOLDER_START)) {
+            return List.of();
+        }
+        List<String> bodies = ListUtil.of(StringUtil.subBetweenAll(instructions, PROFILE_PLACEHOLDER_START, "}"));
+        return Fc.isEmpty(bodies) ? List.of() : bodies;
+    }
+
+    /**
+     * 将提示词中的用户画像占位符渲染为 {@link AgentProfileDO#getTemplate()} 内容。
+     * <p>
+     * 兼容 profiles 为空/部分命中/template 为空的情况，统一以空串兜底，避免占位符原样播报。
+     *
+     * @param profiles 数据库命中的画像列表（可为 {@code null}/空）
+     * @param agent    智能体（就地更新 instructions）
+     * @param bodies   已去重的占位符主体列表
+     */
+    public void resolveProfilePlaceholders(List<AgentProfileDO> profiles, AgentDO agent, List<String> bodies) {
+        if (Fc.isNull(agent) || Fc.isEmpty(bodies)) {
+            return;
+        }
+        Map<Long, String> templateMap = Fc.isEmpty(profiles) ? Map.of() : profiles.stream()
+                .filter(p -> Fc.notNull(p.getId()) && Fc.isNotBlank(p.getTemplate()))
+                .collect(Collectors.toMap(AgentProfileDO::getId, AgentProfileDO::getTemplate, (a, b) -> a));
+
+        Map<String, String> replacements = new HashMap<>(bodies.size());
+        for (String body : bodies) {
+            Long id = parseId(body);
+            String template = Fc.isNull(id) ? "" : templateMap.getOrDefault(id, "");
+            replacements.put(PROFILE_PLACEHOLDER_PREFIX + "." + body, template);
+        }
+        agent.setInstructions(StringSubstitutor.replace(agent.getInstructions(), replacements));
     }
 
 }

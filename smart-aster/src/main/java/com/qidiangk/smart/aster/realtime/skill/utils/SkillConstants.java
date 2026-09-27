@@ -28,6 +28,26 @@ public interface SkillConstants {
     /** 排队应用占位参数（URL 与 announceoverride 均不使用，须占位以对齐 timeout 参数位置） */
     String QUEUE_ARG_UNUSED = "";
 
+    // ─────────────── 转人工：直呼分机 Dial() 应用参数（外部指定坐席分机，不经队列，由 AGI 直接执行） ───────────────
+
+    /** Asterisk 拨号应用名 */
+    String DIAL_APP = "Dial";
+
+    /** 直呼分机的 PJSIP 端点前缀（拼成 PJSIP/{attendEndpointId}） */
+    String DIAL_TARGET_PREFIX = "PJSIP/";
+
+    /**
+     * 拨号应用选项：g=被叫（坐席）挂断后主叫回到调用方（{@code EXEC Dial} 返回），
+     * 是转接结束后回切 AI 客服的前提；缺省则坐席挂断会连带挂断主叫。
+     */
+    String DIAL_OPTIONS = "g";
+
+    /** 直呼分机结果状态变量：ANSWER=坐席接听，BUSY/NOANSWER/CHANUNAVAIL/CONGESTION 等为未接通 */
+    String VAR_DIAL_STATUS = "DIALSTATUS";
+
+    /** {@code DIALSTATUS} 表示坐席已接听的取值 */
+    String DIAL_STATUS_ANSWER = "ANSWER";
+
     // ─────────────── 转人工：Queue() 完成后写入的通道变量 ───────────────
 
     /** 排队结果状态：TIMEOUT/FULL/JOINEMPTY/LEAVEEMPTY/JOINUNAVAIL/LEAVEUNAVAIL/CONTINUE/WITHDRAW（仅用于观测） */

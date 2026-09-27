@@ -1,0 +1,123 @@
+# =============================================================================
+# Qwen3-ASR WebSocket 适配层配置
+# -----------------------------------------------------------------------------
+# 加载优先级：内置默认值 < 本文件 < ASRWS_* 环境变量 < 命令行参数
+# 环境变量按字段路径映射，双下划线分隔层级，例如：
+#   ASRWS_SERVER__PORT=8091
+#   ASRWS_BACKEND__BASE_URL=http://10.0.0.21:8000/v1
+#   ASRWS_MODEL__DEFAULT_MODEL=Qwen/Qwen3-ASR-1.7B
+# 未列出的项一律使用 app/config.py 中的默认值。
+# =============================================================================
+
+# -----------------------------------------------------------------------------
+# WebSocket 服务端（对接 Java 侧 DashScopeQwenAsrClient）
+# -----------------------------------------------------------------------------
+server:
+  host: 0.0.0.0
+  # 与 v3ws(8090) 错开，同机部署互不冲突
+  port: 8091
+  # 百炼 Omni Realtime 官方路径。Java SDK 直接用 `websocketUrl + "?model=" + model` 拼接握手地址，
+  # 故 ivr.dashscope.websocket-url 只需填 ws://<内网IP>:8091/api-ws/v1/realtime
+  path: /api-ws/v1/realtime
+  accept_any_path: true
+  # 并发会话闸门：超出后以 1013(Try Again Later) 拒绝握手。
+  # ASR 转写为「一句话一次短请求」，并发能力主要受 GPU 限制，可设得比对话适配层大
+  max_sessions: 64
+  max_message_bytes: 4194304
+  log_level: INFO
+
+# -----------------------------------------------------------------------------
+# 模型与音频规格（对齐 DashScopeProperty.AsrOption 默认值）
+# -----------------------------------------------------------------------------
+model:
+  # 上游 Qwen3-ASR 推理服务对外注册/暴露的模型名，也是适配层请求上游时使用的唯一模型名。
+  # 无论 Java 侧 ?model= 填什么（如 qwen3-asr-flash-realtime），一律改用本项请求上游。
+  # 部署侧由 .env 的 SERVED_MODEL 注入，须与 vLLM serve 时的模型名一致。
+  default_model: Qwen/Qwen3-ASR-1.7B
+  # 上行 PCM 采样率。DashScopeProperty.AsrOption.sampleRate 默认 8000（电话 VoIP 场景）。
+  # ⚠ 必须与 Java 侧实际配置一致：Java 把话机音频原样 Base64 上送，采样率填错会导致变速/失真。
+  # session.update 若携带采样率会逐会话覆盖此默认值。
+  input_sample_rate: 8000
+  # 送模型前统一重采样到该速率（Qwen3-ASR 内部按 16kHz 提特征）；设为 0 表示不重采样
+  transcribe_sample_rate: 16000
+  # 默认转写语言提示（AsrOption.language 默认 zh）。留空则由模型自动检测语种
+  language: zh
+  # 默认热词/语境偏置文本（对应 AsrOption.corpusText）；session.update 携带时覆盖
+  corpus_text: ""
+
+# -----------------------------------------------------------------------------
+# Qwen3-ASR 推理后端（适配层只调用内网已部署的服务，不负责其部署/启动）
+#   openai_http : 对接内网 vLLM OpenAI 兼容端点（生产）
+#   mock        : 本地回环，无需模型也能验证协议时序与 Java 侧联调
+# -----------------------------------------------------------------------------
+backend:
+  provider: openai_http
+  # 内网 Qwen3-ASR 服务地址。用 vLLM 部署示例：
+  #   vllm serve Qwen/Qwen3-ASR-1.7B --host 0.0.0.0 --port 8000
+  # 或官方封装： qwen-asr-serve Qwen/Qwen3-ASR-1.7B --host 0.0.0.0 --port 8000
+  # 则此处填 http://<内网IP>:8000/v1
+  base_url: http://127.0.0.1:8000/v1
+  # Qwen3-ASR 走多模态 Chat Completions 端点（官方示例即 /v1/chat/completions + audio_url）
+  endpoint: /chat/completions
+  api_key: EMPTY
+  connect_timeout_s: 10
+  timeout_s: 60
+  # Qwen3-ASR 官方推荐贪心解码
+  temperature: 0.01
+  max_tokens: 512
+  # stream=true：以 SSE 逐 token 接收识别文本，可支撑中间预览（.text 事件）；
+  # false：一次性拿整句结果（无中间预览，不影响 .completed）
+  stream: true
+  # 用户音频入参风格（须与内网推理服务约定一致）：
+  #   audio_url   → {"type":"audio_url","audio_url":{"url":"data:audio/wav;base64,..."}}  ← Qwen3-ASR vLLM 官方示例（默认）
+  #   input_audio → {"type":"input_audio","input_audio":{"data":<裸 wav-base64>,"format":"wav"}}  ← OpenAI 原生
+  #   dashscope   → {"type":"input_audio","input_audio":{"data":"data:;base64,<wav-base64>","format":"wav"}}  ← 阿里云百炼兼容模式
+  audio_input_style: audio_url
+  # 请求体额外字段（透传，优先级最高）。如需强制语种或关闭思考链，按内网部署约定在此追加，例如：
+  #   extra_body:
+  #     language: Chinese
+  #     chat_template_kwargs: {enable_thinking: false}
+  extra_body: {}
+  # 剥离模型输出里的语种标记/富文本 token（Qwen3-ASR 可能返回 "<|zh|>文本"）
+  strip_language_tag: true
+  # 单后端并发请求上限：保护 GPU，超出的转写请求在本进程内排队
+  max_concurrent_requests: 32
+  # ---- 仅 provider=mock 时生效（无 GPU 联调）----
+  mock_text: 你好，这是内网 Qwen3-ASR 适配层的联调转写结果。
+  mock_first_token_ms: 150
+
+# -----------------------------------------------------------------------------
+# 服务端 VAD
+# Java 侧 enableTurnDetection=true，不主动 commit，强依赖服务端断句：
+# 检测到一句话结束后才把整段音频交给 Qwen3-ASR 转写并回 .completed。
+# -----------------------------------------------------------------------------
+vad:
+  # auto: 依次探测 silero → webrtc → energy，取第一个可用的
+  #   webrtc : 轻量（需 webrtcvad-wheels，数十 KB），原生支持 8kHz 电话音频，内网 CPU 推荐
+  #   silero : 精度最佳（需 torch/onnxruntime），但仅支持 16kHz——上行 8kHz 时会被自动跳过
+  #   energy : 零依赖兜底，仅建议联调环境使用
+  provider: auto
+  device: cpu
+  # 语音判定阈值（对应 AsrOption.turnDetectionThreshold，默认 0.2~0.3）；越高越不易误触发
+  threshold: 0.3
+  # 断句静音时长（ms），对应 AsrOption.maxEndSilence（默认 800）。调小响应更快但易切碎长句
+  silence_duration_ms: 800
+  # 起说前置补白（ms），避免吃掉用户第一个字
+  prefix_padding_ms: 200
+  # 短于该时长的语音段按噪声丢弃
+  min_speech_ms: 250
+  # 单句最长时长，超时强制断句
+  max_utterance_ms: 30000
+  # 是否在说话过程中周期性下发中间转写（.text 事件的 stash），供 Java 侧打断/关键字检测。
+  # 开启会按 partial_interval_ms 额外请求模型，GPU 压力大时可置 false（仅保留整句 .completed）
+  partial_enabled: true
+  partial_interval_ms: 900
+  # energy 回退实现的 RMS 阈值（16bit 幅值）
+  energy_threshold: 420
+
+# -----------------------------------------------------------------------------
+# 转写行为
+# -----------------------------------------------------------------------------
+asr:
+  # 单句转写硬超时（ms）：超时后本句下发 .failed，不影响后续通话
+  timeout_ms: 8000

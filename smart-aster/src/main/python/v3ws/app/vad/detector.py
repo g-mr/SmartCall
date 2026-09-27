@@ -6,8 +6,10 @@ Java 侧强依赖 ``input_audio_buffer.speech_started`` / ``speech_stopped``：
 * ``speech_stopped`` 置位 ``autoResponsePending``，是"自动应答在途"竞态窗口的起点；
 * 静默监控（idleTick）依赖这两个事件刷新活跃时间。
 
-因此本模块的目标是**低延迟、不误触发**：起说确认窗口默认 2 帧（≈64ms），
-断句静音时长与阈值由 ``session.update.turn_detection`` 逐会话下发覆盖。
+因此本模块的目标是**低延迟、不误触发**：起说确认与噪声门同源——必须累计到
+``min_speech_ms``（机器人播放期为 ``barge_in_min_speech_ms``）的持续超阈语音才发
+``speech_started``，让破坏性打断与"提交一句话"要求同等证据，从源头杜绝短毛刺/回声
+触发的"空打断"；断句静音时长与阈值由 ``session.update.turn_detection`` 逐会话下发覆盖。
 """
 
 from __future__ import annotations
@@ -127,14 +129,19 @@ class WebRtcDetector(SpeechDetector):
 
     @staticmethod
     def _aggressiveness(threshold: float) -> int:
-        """协议阈值 → WebRTC 激进度（0 最宽松，3 最严格）"""
+        """协议阈值 → WebRTC 激进度（0 最宽松，3 最严格）
+
+        阈值越高代表"越确信是语音才判为语音"，对应越激进的噪声过滤（mode 越大）。
+        此前映射写反（高阈值→mode 0 最宽松），会让"调高阈值抑制误触发"的运维建议适得其反，
+        是内网回声/线路噪声被大量误判为 speech_started 的直接放大器。
+        """
         if threshold >= 0.7:
-            return 0
+            return 3
         if threshold >= 0.5:
-            return 1
-        if threshold >= 0.35:
             return 2
-        return 3
+        if threshold >= 0.35:
+            return 1
+        return 0
 
     def prob(self, frame: np.ndarray, threshold: float) -> float:
         pcm = (np.clip(frame, -1.0, 1.0) * 32767.0).astype("<i2").tobytes()
@@ -206,11 +213,17 @@ def create_shared_detector(sample_rate: int, provider: str, threshold: float, de
 class TurnDetector:
     """把帧概率聚合为轮次事件并组装一句话 PCM（每连接一个实例，非线程安全）"""
 
-    # 起说确认窗口数：连续 N 帧超阈才判定为真实起说，抑制单帧毛刺导致的误打断
+    # 起说确认帧数下限：真正的确认帧数由 min_speech_ms / 窗口时长 决定（见 _frames_for_ms），
+    # 此常量仅作兜底下限，避免窗口极长时确认帧数塌缩为 0/1 而重新变得过敏
     START_CONFIRM_FRAMES = 2
 
+    # 起说确认期内允许的连续静音帧数：容忍真实语音中的短暂停顿（词间/换气），
+    # 未超此数不清零已累计的候选帧，避免把一个完整短句拆成多次起说
+    START_GAP_TOLERANCE_FRAMES = 1
+
     def __init__(self, detector: SpeechDetector, sample_rate: int, params: TurnDetection,
-                 min_speech_ms: int = 250, max_utterance_ms: int = 30000) -> None:
+                 min_speech_ms: int = 250, max_utterance_ms: int = 30000,
+                 barge_in_min_speech_ms: int = 0) -> None:
         self._detector = detector
         self._sample_rate = sample_rate
         self._params = params
@@ -218,16 +231,41 @@ class TurnDetector:
         self._max_utterance_bytes = bytes_for_ms(max_utterance_ms, sample_rate)
 
         self._window_bytes = detector.window_samples * SAMPLE_WIDTH
+        self._window_ms = max(1, int(round(detector.window_samples * 1000 / sample_rate)))
         self._pending = bytearray()      # 未凑满一窗口的尾料
         self._preroll: Deque[bytes] = collections.deque()
         self._preroll_max_bytes = max(self._window_bytes, bytes_for_ms(params.prefix_padding_ms, sample_rate))
 
+        # 起说确认帧数与噪声门同源：speech_started 是破坏性打断的唯一触发点，必须要求与
+        # "提交一句话"同等的持续语音证据，短毛刺/回声碎片根本进不了起说态，从源头杜绝空打断。
+        self._start_confirm_frames = self._frames_for_ms(min_speech_ms)
+        # 机器人播放期的打断护栏：声学回声只可能在下行播放期间窜入上行，此窗口内用更长门槛；
+        # barge_in_min_speech_ms<=0 表示退化为与 min_speech_ms 一致（不额外收紧）。
+        self._barge_in_confirm_frames = self._frames_for_ms(
+            barge_in_min_speech_ms if barge_in_min_speech_ms > 0 else min_speech_ms)
+        self._barge_in_guard = False
+
         self._fed_bytes = 0              # 累计上行字节（时间轴基准）
         self._speaking = False
         self._candidate_frames = 0
+        self._candidate_gap = 0
         self._speech = bytearray()
         self._speech_start_ms = 0
         self._silence_bytes = 0
+
+    def _frames_for_ms(self, duration_ms: int) -> int:
+        """把时长换算为确认帧数（向上取整），且不低于 ``START_CONFIRM_FRAMES``"""
+        frames = -(-max(0, int(duration_ms)) // self._window_ms)
+        return max(self.START_CONFIRM_FRAMES, frames)
+
+    def set_barge_in_guard(self, active: bool) -> None:
+        """开关机器人播放期打断护栏：由会话层在响应生命周期两端调用
+
+        护栏开启期间，起说需满足更长的持续语音（``barge_in_min_speech_ms``），以抑制下行音频
+        经话机/线路回声窜入上行造成的误打断；空闲期恢复常规灵敏度，保证用户正常开口与真实
+        抢话的低延迟。属性读写受 GIL 保护，可被 VAD 线程池安全读取。
+        """
+        self._barge_in_guard = bool(active)
 
     # ── 参数热更新（session.update 可覆盖 VAD 参数） ──
 
@@ -247,6 +285,7 @@ class TurnDetector:
         self._speech.clear()
         self._speaking = False
         self._candidate_frames = 0
+        self._candidate_gap = 0
         self._silence_bytes = 0
         self._detector.reset()
 
@@ -287,16 +326,27 @@ class TurnDetector:
         is_speech = prob >= params.threshold
 
         if not self._speaking:
-            # 未起说：维护前置补白环，超阈连续帧达确认数即发 start
+            # 未起说：维护前置补白环，累计连续超阈帧；未达确认帧数不发 start
             self._push_preroll(window)
-            if not is_speech:
-                self._candidate_frames = 0
+            if is_speech:
+                self._candidate_frames += 1
+                self._candidate_gap = 0
+            else:
+                # 容忍语音内短暂停顿：连续静音未超容忍帧数则保留已积累的候选帧，
+                # 超过则判定为噪声毛刺，清零重新累计
+                if self._candidate_frames == 0:
+                    return None
+                self._candidate_gap += 1
+                if self._candidate_gap > self.START_GAP_TOLERANCE_FRAMES:
+                    self._candidate_frames = 0
+                    self._candidate_gap = 0
                 return None
-            self._candidate_frames += 1
-            if self._candidate_frames < self.START_CONFIRM_FRAMES:
+            confirm_frames = self._barge_in_confirm_frames if self._barge_in_guard else self._start_confirm_frames
+            if self._candidate_frames < confirm_frames:
                 return None
             self._speaking = True
             self._candidate_frames = 0
+            self._candidate_gap = 0
             self._silence_bytes = 0
             self._speech = bytearray()
             # 前置补白回填，避免吃掉用户第一个字（协议 prefix_padding_ms 语义）

@@ -4,7 +4,7 @@
 
     V3WS_SERVER__PORT=8090
     V3WS_BACKEND__BASE_URL=http://10.0.0.11:8091/v1
-    V3WS_MODEL__ALIASES={"qwen3-omni-flash-realtime":"Qwen/Qwen3-Omni-30B-A3B-Instruct"}
+    V3WS_MODEL__DEFAULT_MODEL=Qwen/Qwen3-Omni-30B-A3B-Instruct
 
 标量按字段声明类型转换，``dict`` / ``list`` 字段按 JSON 解析。
 """
@@ -47,42 +47,41 @@ class ServerConfig:
 
 
 @dataclass
-class AuthConfig:
-    """握手鉴权：Java SDK 固定携带 ``Authorization: Bearer <apikey>``"""
-
-    # 允许的 API KEY 列表，留空表示内网免鉴权（仅记录告警）
-    api_keys: List[str] = field(default_factory=list)
-    # 是否强制要求 URL query 携带 model 参数
-    require_model: bool = False
-
-
-@dataclass
 class ModelConfig:
     """模型与音频规格（对齐 BailianRealtimeOmniV3Adapter 的固定采样率）"""
 
-    # 内网推理服务注册/暴露的模型名（适配层发起 HTTP 调用时使用）
+    # 上游推理服务注册/暴露的模型名，也是适配层请求上游时使用的唯一模型名。
+    # 部署侧由 .env 的 SERVED_MODEL 注入（docker-compose 映射为 V3WS_MODEL__DEFAULT_MODEL）。
     default_model: str = "Qwen/Qwen3-Omni-30B-A3B-Instruct"
-    # Java 侧下发的模型名 → 实际模型名映射。
-    # BailianRealtimeOmniV3Adapter.supports() 只认下列两个名字，内网部署须沿用其一
-    aliases: Dict[str, str] = field(
-        default_factory=lambda: {
-            "qwen3-omni-flash-realtime": "Qwen/Qwen3-Omni-30B-A3B-Instruct",
-            "qwen-omni-turbo-realtime": "Qwen/Qwen3-Omni-30B-A3B-Instruct",
-        }
-    )
     # 上行 PCM 采样率（Java 侧已将 8kHz 电话音频 2 倍升采样至 16kHz）
     input_sample_rate: int = 16000
-    # 下行 PCM 采样率（Qwen3-Omni Code2Wav 原生 24kHz，与 OUTPUT_RATE 一致）
+    # 下行 PCM 目标采样率**默认值**。实际下行采样率以 Java 侧 session.update 协商值为准：
+    #   · BailianRealtimeAdapter(Omni 系列，电话直连话路) 声明 audio.output.format.sample_rate=8000，
+    #     播放器 source=target=8000 不再二次重采样 → 适配层须回 8000Hz PCM；
+    #   · BailianRealtimeOmniV3Adapter 不带该嵌套声明（内部固定 24000）→ 回退到此默认 24000。
+    # 协商逻辑见 SessionState.merge / ResponseRunner(out_rate)。此默认值同时充当后端源采样率兜底，
+    # 与 Qwen3-Omni Code2Wav 原生 24kHz 一致，故保持 24000 不要改。
     output_sample_rate: int = 24000
+    # 上游模型**实际产出**音频的源采样率，用于把后端音频重采样到 output_sample_rate。
+    # None（默认）= 自动从每段 WAV 的 RIFF/fmt 头检测真实源率，并让流式续帧（无头裸 PCM）
+    #   继承首帧检测到的源率。这是「回复语音低沉、缓慢（像放慢的粗嗓）」的根因修复：
+    #   vLLM-Omni 流式只在**首帧**带 WAV 头，续帧是无头裸 PCM；若续帧一律按 output_sample_rate
+    #   兜底，就会漏掉重采样——当模型真实源率高于 24kHz（如 48kHz）时，续帧被当成 24kHz 直接播放，
+    #   听感即为半速、低八度。仅当上游返回**裸 PCM 且从不带 WAV 头**、自动检测拿不到源率时，
+    #   才需在此显式填写真实值（如 48000）；填错会导致整体变调变速，务必与推理侧实际输出一致。
+    backend_audio_sample_rate: Optional[int] = None
     # 默认音色（session.update 未携带 voice 时使用）
     voice: str = "Chelsie"
 
     def resolve(self, requested: Optional[str]) -> str:
-        """把客户端下发的模型名解析为推理服务上的真实模型名"""
-        if not requested:
-            return self.default_model
-        key = requested.strip()
-        return self.aliases.get(key, self.aliases.get(key.lower(), key))
+        """上游模型名一律取 ``default_model``（部署侧 SERVED_MODEL），忽略客户端传来的模型名。
+
+        适配层是内网模型的统一入口：无论 Java 智能体、探针还是任意 OpenAI Realtime 客户端
+        在 ``?model=`` 或 ``session.update`` 里填什么（如 ``qwen3-omni-flash-realtime``），
+        实际请求上游时都用 ``default_model``，杜绝客户端名与内网注册名不一致而 404。
+        ``requested`` 仅用于会话日志留痕（``model=<客户端名>→<default_model>``），不参与决策。
+        """
+        return self.default_model
 
 
 @dataclass
@@ -96,19 +95,26 @@ class BackendConfig:
     connect_timeout_s: float = 10.0
     timeout_s: float = 180.0
     # 生成参数
-    temperature: float = 0.7
+    temperature: float = 0.4
     top_p: float = 0.8
     max_tokens: int = 1024
     repetition_penalty: float = 1.0
     seed: Optional[int] = None
     # 请求体额外字段（透传，如 {"chat_template_kwargs": {"enable_thinking": false}}）
     extra_body: Dict[str, Any] = field(default_factory=dict)
-    # 是否下发 OpenAI 风格 audio 参数（voice/format）。
-    # 默认关闭：vLLM-Omni 官方示例只传 modalities，未识别字段有被请求体校验直接 400 的风险；
-    # 确认所用版本支持后再置 true，或通过 extra_body 下发框架自定义的音色字段
-    audio_param: bool = False
-    audio_format: str = "pcm"
-    # 用户音频入参风格：audio_url(vLLM 官方示例的 data-url) / input_audio(OpenAI 原生)
+    # 是否把客户端注册的 tools 透传给推理服务并以 tool_choice=auto 启用 Function Calling。
+    # vLLM 系推理服务须 serve 时加 --enable-auto-tool-choice --tool-call-parser，
+    # 否则携带 tools 的请求会被直接 400（"auto" tool choice requires ...）；
+    # 内网推理服务未加该参数或模型工具能力未验证时置 false 降级为普通对话，
+    # 语音链路不再被技能注册阻断（代价：Java 侧技能不再触发）
+    tools_enabled: bool = True
+    # 音频合成参数 audio{voice,format=wav,language=zh} 现由 openai_http._build_payload 在每个
+    # wants_audio 轮次无条件注入（voice 取 session.update 的 voice，空则回退 model.voice），
+    # 不再有 audio_param/audio_format 开关；音色与语言另经顶层 additional_information 透传。
+    # 用户音频入参风格（默认 audio_url 面向自部署 vLLM-Omni；连百炼须改 dashscope）：
+    #   audio_url   → vLLM-Omni data-url {"type":"audio_url","audio_url":{"url":"data:audio/wav;base64,.."}}
+    #   input_audio → OpenAI 原生 {"type":"input_audio","input_audio":{"data":<裸 wav-base64>,"format":"wav"}}
+    #   dashscope   → 阿里云百炼 {"type":"input_audio","input_audio":{"data":"data:;base64,<wav-base64>","format":"wav"}}
     audio_input_style: str = "audio_url"
     # 单后端并发请求上限（保护 GPU，超出则在会话内排队）
     max_concurrent_requests: int = 32
@@ -136,6 +142,9 @@ class VadConfig:
     interrupt_response: bool = True
     # 短于该时长的语音段视为噪声丢弃
     min_speech_ms: int = 250
+    # 机器人播放期的打断护栏时长：声学回声只可能在下行播放期间窜入上行，此窗口内要求
+    # 更长的持续语音才认定为真实打断（抑制回声误触发）；0 表示与 min_speech_ms 一致
+    barge_in_min_speech_ms: int = 600
     # 单句最长时长，超时强制断句（防止长噪/持续讲话卡住轮次）
     max_utterance_ms: int = 30000
     # energy 回退实现的 RMS 阈值（16bit 幅值）；检测窗口由各引擎自行固定
@@ -213,7 +222,6 @@ class AdapterConfig:
     """适配层根配置"""
 
     server: ServerConfig = field(default_factory=ServerConfig)
-    auth: AuthConfig = field(default_factory=AuthConfig)
     model: ModelConfig = field(default_factory=ModelConfig)
     backend: BackendConfig = field(default_factory=BackendConfig)
     vad: VadConfig = field(default_factory=VadConfig)
@@ -322,9 +330,7 @@ def load_config(path: Optional[str] = None) -> AdapterConfig:
 
 
 def to_dict(cfg: AdapterConfig) -> Dict[str, Any]:
-    """导出为可打印字典（API KEY 脱敏）"""
+    """导出为可打印字典（后端 API KEY 脱敏）"""
     data = dataclasses.asdict(cfg)
-    keys = data.get("auth", {}).get("api_keys") or []
-    data["auth"]["api_keys"] = [f"***{k[-4:]}" if len(k) > 4 else "***" for k in keys]
     data["backend"]["api_key"] = "***" if data.get("backend", {}).get("api_key") else ""
     return data

@@ -59,6 +59,38 @@ public class VariableServiceImpl extends BaseServiceImpl<VariableMapper, Variabl
             ChainMap.<String, String>create().put("label", "智能体ID").put("value", "agentId").map()
             );
 
+    @Override
+    @Transactional(rollbackFor = Exception.class)
+    public boolean toggleStatus(Long id, Boolean enabled) {
+        VariableDO variable = getById(id);
+        JpowerAssert.notNull(variable, JpowerError.NotFind, "变量");
+        return callVariableDao.update(UpdateWrapper.of(VariableDO.class)
+                        .set(VariableDO::getStatus, enabled).toEntity(),
+                Wrappers.getQueryWrapper()
+                        .eq(VariableDO::getId, id));
+    }
+
+    @Override
+    public Pg<VariableListVO> page(Map<String, Object> map) {
+        return callVariableDao.pageListVO(map);
+    }
+
+    @Override
+    public List<VariableSelectVO> dropdown() {
+        return callVariableDao.selectByEnable();
+    }
+
+    @Override
+    @Transactional(rollbackFor = Exception.class)
+    public boolean setVariableInfo(Long id, List<VariableInfoDTO> variableInfo) {
+        VariableDO variable = getById(id);
+        JpowerAssert.notNull(variable, JpowerError.NotFind, "变量");
+        return callVariableDao.update(UpdateWrapper.of(VariableDO.class)
+                        .set(VariableDO::getVariableInfo, variableInfo).toEntity(),
+                Wrappers.getQueryWrapper()
+                        .eq(VariableDO::getId, id));
+    }
+
     private Set<String> getAgentVariableIds(AgentDO agent) {
         return Stream.of(StringUtil.subBetweenAll(agent.getInstructions(), "${", "}"),
                         StringUtil.subBetweenAll(agent.getGreeting(), "${", "}"),
@@ -76,6 +108,11 @@ public class VariableServiceImpl extends BaseServiceImpl<VariableMapper, Variabl
                 .put("agentId", support.getVariable(VariableNameEnum.AGENT_ID.getName()))
                 .put("callType", Fc.toInt(support.getCallType()))
                 .build();
+    }
+
+    @Override
+    public List<Map<String, String>> getBaseVariablesList() {
+        return BASE_OPTIONS;
     }
 
 
@@ -99,7 +136,7 @@ public class VariableServiceImpl extends BaseServiceImpl<VariableMapper, Variabl
 
         List<CompletableFuture<Map<String, Object>>> futures = variables.stream()
                 .map(variable -> CompletableFuture.supplyAsync(() -> VariableUtil.fetchVariable(variable, result))
-                        .orTimeout(VariableUtil.HTTP_TIMEOUT_MS, TimeUnit.MILLISECONDS) // Java 9+
+                        .orTimeout(VariableUtil.HTTP_TIMEOUT_MS, TimeUnit.MILLISECONDS)
                         .exceptionally(ex -> {
                             if (ex instanceof TimeoutException) {
                                 log.warn("[Variable] 第三方接口请求超时, 变量={}", variable.getName());
@@ -110,7 +147,11 @@ public class VariableServiceImpl extends BaseServiceImpl<VariableMapper, Variabl
                         }))
                 .toList();
 
-        futures.forEach(f -> result.putAll(f.join()));
+        futures.forEach(f -> f.join().forEach((k, v) -> {
+            if (k != null && v != null) {
+                result.put(k, v);
+            }
+        }));
 
         // 未取到值的变量统一填充为“无”，key 与 fetchVariable 保持一致（变量ID.label），避免占位符被原样播报
         variables.stream()
@@ -118,6 +159,32 @@ public class VariableServiceImpl extends BaseServiceImpl<VariableMapper, Variabl
                 .forEach(variable -> variable.getVariableInfo()
                         .forEach(info -> result.putIfAbsent(variable.getId() + "." + info.getLabel(), VariableUtil.DEFAULT_VALUE)));
         return result;
+    }
+
+    @Override
+    public List<Map<String, String>> getVarByAgentId(Long agentId) {
+        AgentDO agent = agentDao.getById(agentId);
+        if (Fc.isNull(agent)) {
+            return List.of();
+        }
+
+        Set<String> variableIds = getAgentVariableIds(agent);
+
+        if (Fc.isNotEmpty(variableIds)) {
+            List<VariableDO> variables = callVariableDao.listByIds(variableIds);
+
+            return variables.stream()
+                    .filter(variable -> Fc.isNotEmpty(variable.getVariableInfo()))
+                    .flatMap(variable -> variable.getVariableInfo().stream()
+                            .map(info -> ChainMap.<String, String>create()
+                                    .put("label", variable.getName() + "->" + info.getLabel())
+                                    .put("value", variable.getId() + "." + info.getLabel())
+                                    .map()))
+                    .toList();
+
+        }
+
+        return List.of();
     }
 
 }

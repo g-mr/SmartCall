@@ -101,19 +101,22 @@ class OmniBackend(abc.ABC):
 
 
 def audio_content_part(style: str, pcm: bytes, sample_rate: int) -> Dict[str, Any]:
-    """构造用户音频消息片段
+    """构造用户音频消息片段（三种上游约定，按 ``backend.audio_input_style`` 选择）
 
-    ``input_audio``：OpenAI 风格 ``{"type":"input_audio","input_audio":{"data":..,"format":"wav"}}``；
-    ``audio_url``：vLLM 风格 data-url ``{"type":"audio_url","audio_url":{"url":"data:audio/wav;base64,.."}}``。
+    ``audio_url``（默认，自部署 vLLM-Omni）：``{"type":"audio_url","audio_url":{"url":"data:audio/wav;base64,.."}}``；
+    ``input_audio``（OpenAI 原生）：``{"type":"input_audio","input_audio":{"data":<裸 wav-base64>,"format":"wav"}}``；
+    ``dashscope``（阿里云百炼兼容模式）：``{"type":"input_audio","input_audio":{"data":"data:;base64,<wav-base64>","format":"wav"}}``——
+        百炼不接受 ``audio_url``（否则 400 ``Invalid value: audio_url``），且 ``data`` 必须带**空 MIME** 的 ``data:;base64,`` 前缀。
     """
     from .. import audio as audio_util
 
-    if (style or "input_audio").lower() == "audio_url":
+    normalized = (style or "input_audio").lower()
+    if normalized == "audio_url":
         return {"type": "audio_url", "audio_url": {"url": audio_util.data_url(pcm, sample_rate, "wav")}}
-    return {
-        "type": "input_audio",
-        "input_audio": {"data": audio_util.b64_encode(audio_util.wav_wrap(pcm, sample_rate)), "format": "wav"},
-    }
+    wav_b64 = audio_util.b64_encode(audio_util.wav_wrap(pcm, sample_rate))
+    if normalized == "dashscope":
+        return {"type": "input_audio", "input_audio": {"data": f"data:;base64,{wav_b64}", "format": "wav"}}
+    return {"type": "input_audio", "input_audio": {"data": wav_b64, "format": "wav"}}
 
 
 def create_backend(cfg: AdapterConfig) -> OmniBackend:

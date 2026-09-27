@@ -17,7 +17,7 @@
 #   docker build --build-arg PIP_ARGS="--no-index --find-links /wheels" -t ... .
 #
 # 运行（生产统一用 docker compose，关键参数集中在同目录 .env）：
-#   cp .env.example .env && vi .env     # 填 BACKEND_URL / API_KEY / SERVED_MODEL 等
+#   cp .env.example .env && vi .env     # 填 BACKEND_URL / SERVED_MODEL 等（连云端点再填 BACKEND_API_KEY）
 #   docker compose up -d                # 或 ./scripts/run-image.sh（可顺带 docker load 导入镜像 tar）
 #   docker compose ps && docker compose logs -f adapter
 #

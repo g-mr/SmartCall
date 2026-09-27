@@ -320,7 +320,7 @@ public class RealtimeCallSession implements RealtimeSessionListener, RealtimeSpe
         } else if (e instanceof HangupRequested h) {
             handleHangupRequested(h.closingMessage(), h.queued());
         } else if (e instanceof TransferRequested t) {
-            handleTransferRequested(t.queueName(), t.ringTime(), t.announceContent(), t.announceByInstruction(), t.queued());
+            handleTransferRequested(t);
         } else if (e instanceof Resumed r) {
             handleResumed(r.modelSession(), r.outcome());
         }
@@ -374,6 +374,18 @@ public class RealtimeCallSession implements RealtimeSessionListener, RealtimeSpe
     /** 会话是否已结束（供调度器收尾日志用） */
     public boolean isOver() {
         return phase.get() == SessionPhase.TERMINATED;
+    }
+
+    /**
+     * 外部接口（REST 挂断等）触发的立即挂机：<b>可从任意线程调用</b>，非控制线程。
+     */
+    public void forceHangup() {
+        if (phase.getAndSet(SessionPhase.TERMINATED) == SessionPhase.TERMINATED) {
+            return;
+        }
+        log.info("[Realtime] 外部接口触发立即挂机, channel={}", channelName);
+        hangupNow();
+        signals.offer(SessionSignal.OVER);
     }
 
     /**
@@ -504,12 +516,24 @@ public class RealtimeCallSession implements RealtimeSessionListener, RealtimeSpe
 
     @Override
     public void transfer(String queueName, int ringTime, String announceContent, boolean announceByInstruction) {
-        post(new TransferRequested(queueName, ringTime, announceContent, announceByInstruction, false));
+        post(new TransferRequested(new TransferRequest(queueName, ringTime), announceContent, announceByInstruction, false));
     }
 
     @Override
     public void transferQueued(String queueName, int ringTime, String announceContent, boolean announceByInstruction) {
-        post(new TransferRequested(queueName, ringTime, announceContent, announceByInstruction, true));
+        post(new TransferRequested(new TransferRequest(queueName, ringTime), announceContent, announceByInstruction, true));
+    }
+
+    /**
+     * 直呼指定坐席分机转人工（不经队列）：让出通道交由 {@code Dial(PJSIP/{endpointId})} 直接桥接主叫与该分机。
+     * 复用“控制线程投递 → AGI 主线程 EXEC”链路（AGI 命令通道互斥，禁止跨线程直接 EXEC），仅投递即返回，
+     * 实际拨号在 AGI 主线程执行；会话非 {@link SessionPhase#CONVERSING} 阶段调用将被忽略。
+     *
+     * @param endpointId  目标坐席分机端点ID（PJSIP endpoint）
+     * @param resumeAfter 转接结束后是否回切 AI 客服继续服务
+     */
+    public void transferToEndpoint(String endpointId, boolean resumeAfter) {
+        post(new TransferRequested(TransferRequest.toEndpoint(endpointId, 0, resumeAfter), null, false, false));
     }
 
     // ─────────────────────────── 控制线程：轮次事件处理 ───────────────────────────
@@ -774,8 +798,10 @@ public class RealtimeCallSession implements RealtimeSessionListener, RealtimeSpe
         // 停留在 CLOSING，由巡检心跳观测播完后收尾（无需阻塞等待）
     }
 
-    private void handleTransferRequested(String queueName, int ringTime, String announceContent, boolean announceByInstruction, boolean queued) {
-        if (Fc.isBlank(queueName)) {
+    private void handleTransferRequested(TransferRequested t) {
+        TransferRequest request = t.request();
+        // 目标非法（既无队列名也无直呼分机）直接忽略
+        if (Fc.isNull(request) || (Fc.isBlank(request.queueName()) && Fc.isBlank(request.dialEndpoint()))) {
             return;
         }
         // 音频保持期间收到转接请求（INTERCEPT_USER_TEXT + MODEL 规则命中）：丢弃缓冲，模型音频不再播放
@@ -785,30 +811,30 @@ public class RealtimeCallSession implements RealtimeSessionListener, RealtimeSpe
         pendingQueuedSpeak = null;
     
         // AFTER_TURN 顺延型转接：模型音频仍在播时入队，等待播完后再执行转接序列
-        if (queued && (responseGenerating || pipeline.isBotAudioPlaying())) {
+        if (t.queued() && (responseGenerating || pipeline.isBotAudioPlaying())) {
             log.debug("[Realtime] 队列化转接入队(模型音频仍在播), channel={}", channelName);
-            pendingQueuedSpeak = () -> executeTransferSequence(queueName, ringTime, announceContent, announceByInstruction);
+            pendingQueuedSpeak = () -> executeTransferSequence(request, t.announceContent(), t.announceByInstruction());
             return;
         }
-        executeTransferSequence(queueName, ringTime, announceContent, announceByInstruction);
+        executeTransferSequence(request, t.announceContent(), t.announceByInstruction());
     }
     
     /** 执行转接序列：有播报则进入 TRANSFER_ANNOUNCING 过渡态，无播报则直接进入 TRANSFERRING */
-    private void executeTransferSequence(String queueName, int ringTime, String announceContent, boolean announceByInstruction) {
+    private void executeTransferSequence(TransferRequest request, String announceContent, boolean announceByInstruction) {
         if (phase.get() != SessionPhase.CONVERSING) {
             return;
         }
-        // 配置了转人工前播报：进入播报过渡态，播完（或兜底超时）后再让出通道入队
+        // 配置了转人工前播报：进入播报过渡态，播完（或兜底超时）后再让出通道执行转接
         if (Fc.isNotBlank(announceContent)) {
             // 与挂机竞争同一个“离开 CONVERSING”的迁移：谁先 CAS 成功谁生效，另一个自动落空
             if (!phase.compareAndSet(SessionPhase.CONVERSING, SessionPhase.TRANSFER_ANNOUNCING)) {
                 return;
             }
-            pendingTransfer = new TransferRequest(queueName, ringTime);
+            pendingTransfer = request;
             announceStartedAt = System.currentTimeMillis();
             announceBusySeen = false;
-            log.info("[Realtime] 技能触发转人工(先播报引导语), 坐席组={}, 排队超时={}秒, 播报模式={}, channel={}",
-                    queueName, ringTime, announceByInstruction ? "指令驱动" : "固定话术", channelName);
+            log.info("[Realtime] 触发转人工(先播报引导语), 目标={}, 超时={}秒, 播报模式={}, channel={}",
+                    request.target(), request.ringTime(), announceByInstruction ? "指令驱动" : "固定话术", channelName);
             // 抢断在途模型响应：转接引导语独占声道
             suppressModelResponse();
             if (announceByInstruction) {
@@ -819,32 +845,32 @@ public class RealtimeCallSession implements RealtimeSessionListener, RealtimeSpe
             // 停留在 TRANSFER_ANNOUNCING，由巡检心跳观测播完后执行转接
             return;
         }
-        // 无播报：直接让出通道入队
+        // 无播报：直接让出通道执行转接
         if (!phase.compareAndSet(SessionPhase.CONVERSING, SessionPhase.TRANSFERRING)) {
             return;
         }
-        log.info("[Realtime] 技能触发转人工, 坐席组={}, 排队超时={}秒, channel={}", queueName, ringTime, channelName);
-        doTransfer(queueName, ringTime);
+        log.info("[Realtime] 触发转人工, 目标={}, 超时={}秒, channel={}", request.target(), request.ringTime(), channelName);
+        doTransfer(request);
     }
 
     /**
-     * 让出通道执行真正转接：停心跳、抢断在途音频、关闭模型会话，投递 TRANSFER 信号交 AGI 主线程执行阻塞的 Queue()。
+     * 让出通道执行真正转接：停心跳、抢断在途音频、关闭模型会话，投递 TRANSFER 信号交 AGI 主线程执行阻塞的 Queue()/Dial()。
      * <br/>
      * 调用前须已完成 →{@link SessionPhase#TRANSFERRING} 的 CAS 迁移（无播报路径由 {@link #handleTransferRequested} 迁移，
      * 播报路径由 {@link #finishAnnounceAndTransfer} 迁移），据此与挂机/回切天然互斥。底层动作均幂等，退化路径重复调用安全。
      */
-    private void doTransfer(String queueName, int ringTime) {
-        // 排队期间由坐席与队列音乐接管，停心跳、抢断在途音频、关闭模型会话让出通道
+    private void doTransfer(TransferRequest request) {
+        // 转接期间由坐席/队列音乐接管，停心跳、抢断在途音频、关闭模型会话让出通道
         stopTicker();
         pipeline.interrupt();
         pipeline.stopPlayback();
         closeModel();
-        // 释放半轮留档大对象（排队可能持续数十秒，不应白白占着内存）
+        // 释放半轮留档大对象（转接可能持续数十秒，不应白白占着内存）
         botAudio = null;
         botText = StringPool.EMPTY;
         turnContext.setBotAudio(null);
-        // 交由 AGI 主线程执行阻塞的 Queue()
-        transferRequest.set(new TransferRequest(queueName, ringTime));
+        // 交由 AGI 主线程执行阻塞的 Queue()/Dial()
+        transferRequest.set(request);
         signals.offer(SessionSignal.TRANSFER);
     }
 
@@ -861,8 +887,8 @@ public class RealtimeCallSession implements RealtimeSessionListener, RealtimeSpe
             return;
         }
         pendingTransfer = null;
-        log.info("[Realtime] 转人工播报完毕, 让出通道执行转接, 坐席组={}, channel={}", req.queueName(), channelName);
-        doTransfer(req.queueName(), req.ringTime());
+        log.info("[Realtime] 转人工播报完毕, 让出通道执行转接, 目标={}, channel={}", req.target(), channelName);
+        doTransfer(req);
     }
 
     /**
@@ -1260,10 +1286,18 @@ public class RealtimeCallSession implements RealtimeSessionListener, RealtimeSpe
     }
 
     /**
-     * 立即挂机：关闭模型会话 → AMI 带外挂断（失败退化为断流 + AGI 挂机）。
+     * 立即挂机：切断音频投喂链路 → 关闭模型会话 → AMI 带外挂断（失败退化为断流 + AGI 挂机）。
+     * <p>
+     * 必须先切断音频投喂链路（停心跳 + 抢断在途音频 + 停投喂器/播放器）：挂机信号发出后 AudioSocket 随即关闭，
+     * 若投喂器仍在运行会持续向已关闭的播放器补静音帧（{@code player.write} 恒返回 false），既刷屏无效日志又空耗线程。
+     * <p>
      * 带外挂机原因：AGI 命令通道正被 EXEC AudioSocket 占用，AGI HANGUP 在此期间无法被 Asterisk 处理。
      */
     private void hangupNow() {
+        // 优先切断音频投喂链路：停心跳 → 抢断在途音频 → 停投喂器与播放器，杜绝向即将关闭的管道继续投喂
+        stopTicker();
+        pipeline.interrupt();
+        pipeline.stopPlayback();
         closeModel();
         if (Fc.notNull(managerConnection)) {
             try {

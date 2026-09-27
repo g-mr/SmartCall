@@ -56,22 +56,28 @@ public class RealtimeQueueTransfer {
     private IProcessService processService;
 
     /**
-     * 执行一次转人工并在结束后尝试回切 AI 客服
+     * 执行一次转人工；结束后按 {@code request.resumeAfter()} 决定回切 AI 或收尾挂机。
      *
      * @param support AGI 支撑（须为持有当前通话的 AGI 线程上下文）
      * @param session 实时对话会话
-     * @param request 转接请求（坐席组 + 排队超时）
-     * @return true=已回切 AI 客服，主循环应继续等待下一轮会话结束；false=通道已挂断或回切失败，主循环应收尾
+     * @param request 转接请求（目标 + 超时 + 结束后是否回切 AI）
+     * @return true=已回切，主循环继续等待；false=通道挂断/不回切/回切失败，主循环收尾
      */
     public boolean transfer(AgiSupport support, RealtimeCallSession session, TransferRequest request) {
-        TransferOutcome outcome = queue(support, request);
-        log.info("[Realtime] 转人工结束, 坐席组={}, 结果={}, QUEUESTATUS={}, 坐席={}, 等待={}秒, 通话={}秒, {}, channel={}",
-                request.queueName(), outcome.status(), outcome.queueStatus(), outcome.agent(),
-                outcome.waitSeconds(), outcome.talkSeconds(), outcome.detail(), support.getName());
+        TransferOutcome outcome = executeTransfer(support, request);
+        log.info("[Realtime] 转人工结束, 目标={}, 结果={}, 状态={}, 坐席={}, 等待={}秒, 通话={}秒, 回切={}, {}, channel={}",
+                request.target(), outcome.status(), outcome.queueStatus(), outcome.agent(),
+                outcome.waitSeconds(), outcome.talkSeconds(), request.resumeAfter(), outcome.detail(), support.getName());
         // 会话记录留痕：无论成功/失败/通道挂断，每次转人工尝试都落库；置于 isHangup 判定之前，
         // 确保通道已挂断（CHANNEL_GONE）场景同样留痕（saveMessage 异步且仅依赖 uniqueId 查库，不依赖通道存活）
         saveTransferMessage(support, request, outcome);
         if (support.isHangup()) {
+            return false;
+        }
+        // resumeAfter=false：转接结束后不回切 AI，返回 false 让主循环收尾挂断
+        if (!request.resumeAfter()) {
+            log.info("[Realtime] 转接结束不回切 AI, 挂断通话, 目标={}, 结果={}, channel={}",
+                    request.target(), outcome.status(), support.getName());
             return false;
         }
         if (!outcome.resumable()) {
@@ -97,52 +103,60 @@ public class RealtimeQueueTransfer {
 
     /** 按转人工结果分类拼接会话记录描述文本（坐席组/坐席/等待/通话时长/失败原因） */
     private String buildTransferContent(TransferRequest request, TransferOutcome outcome) {
-        String queueName = request.queueName();
+        String target = request.target();
         return switch (outcome.status()) {
-            case ANSWERED -> "转接人工：成功-坐席组=" + queueName
+            case ANSWERED -> "转接人工：成功-目标=" + target
                     + "-坐席=" + outcome.agent()
                     + "-等待=" + outcome.waitSeconds() + "秒"
                     + "-通话=" + outcome.talkSeconds() + "秒";
-            case UNANSWERED -> "转接人工：失败-坐席组=" + queueName + "-坐席未接听"
+            case UNANSWERED -> "转接人工：失败-目标=" + target + "-坐席未接听"
                     + (Fc.isNotBlank(outcome.queueStatus()) ? "-状态=" + outcome.queueStatus() : "")
                     + "-等待=" + outcome.waitSeconds() + "秒";
-            case CHANNEL_GONE -> "转接人工：通道挂断-坐席组=" + queueName
+            case CHANNEL_GONE -> "转接人工：通道挂断-目标=" + target
                     + (Fc.isNotBlank(outcome.detail()) ? "-" + outcome.detail() : "");
-            case FAILED -> "转接人工：异常-坐席组=" + queueName
+            case FAILED -> "转接人工：异常-目标=" + target
                     + (Fc.isNotBlank(outcome.detail()) ? "-" + outcome.detail() : "");
         };
     }
 
     /**
-     * 执行排队并判定结果（异常一律转换为不可抛出的结果对象，保证主循环收尾路径唯一）
+     * 执行转接并判定结果（异常一律转换为不可抛出的结果对象，保证主循环收尾路径唯一）：
+     * 直呼分机走 {@code Dial(PJSIP/{endpoint})} 直接桥接，队列走 {@code Queue()} 排队。
      */
-    private TransferOutcome queue(AgiSupport support, TransferRequest request) {
+    private TransferOutcome executeTransfer(AgiSupport support, TransferRequest request) {
         String uniqueId = support.getUniqueId();
         TransferState state = tracker.arm(uniqueId);
         try {
-            // EXEC Queue 同步阻塞直至排队结束；框架会先行释放 AudioSocket 媒体流，回切时按需重建
-            int appResult = support.exec(SkillConstants.QUEUE_APP, request.queueName(), SkillConstants.QUEUE_OPTIONS,
-                    SkillConstants.QUEUE_ARG_UNUSED, SkillConstants.QUEUE_ARG_UNUSED, String.valueOf(request.ringTime()));
-            return readOutcome(support, state, appResult);
+            // EXEC Queue/Dial 同步阻塞直至转接结束；框架会先行释放 AudioSocket 媒体流，回切时按需重建
+            int appResult = request.isDirectDial()
+                    ? support.exec(SkillConstants.DIAL_APP, SkillConstants.DIAL_TARGET_PREFIX + request.dialEndpoint(),
+                            String.valueOf(request.ringTime()), SkillConstants.DIAL_OPTIONS)
+                    : support.exec(SkillConstants.QUEUE_APP, request.queueName(), SkillConstants.QUEUE_OPTIONS,
+                            SkillConstants.QUEUE_ARG_UNUSED, SkillConstants.QUEUE_ARG_UNUSED, String.valueOf(request.ringTime()));
+            return readOutcome(support, state, appResult, request);
         } catch (Exception e) {
             // AgiHangupException 由 @SneakyThrows 透出（未声明受检异常），此处按 instanceof 与挂机信号双重判定
             boolean gone = e instanceof AgiHangupException || support.isHangup();
-            log.warn("[Realtime] 排队执行异常, 坐席组={}, 通道已挂断={}, channel={}==>>{}",
-                    request.queueName(), gone, support.getName(), e.getMessage());
-            return gone ? TransferOutcome.channelGone("排队期间通道挂断")
-                    : TransferOutcome.failed("排队执行异常: " + e.getMessage());
+            log.warn("[Realtime] 转接执行异常, 目标={}, 通道已挂断={}, channel={}==>>{}",
+                    request.target(), gone, support.getName(), e.getMessage());
+            return gone ? TransferOutcome.channelGone("转接期间通道挂断")
+                    : TransferOutcome.failed("转接执行异常: " + e.getMessage());
         } finally {
             tracker.disarm(uniqueId);
         }
     }
 
     /**
-     * 排队返回后判定结果：通道存活性 → 通道变量（权威）→ AMI 事件（降级）
+     * 转接返回后判定结果：通道存活性 → 直呼分机(DIALSTATUS) / 队列(通道变量 → AMI 事件)
      */
-    private TransferOutcome readOutcome(AgiSupport support, TransferState state, int appResult) {
-        // 用户在排队或坐席通话中挂断：通道已失，不再回切
+    private TransferOutcome readOutcome(AgiSupport support, TransferState state, int appResult, TransferRequest request) {
+        // 用户在转接或坐席通话中挂断：通道已失，不再回切
         if (support.isHangup()) {
-            return TransferOutcome.channelGone("排队返回时通道已挂断");
+            return TransferOutcome.channelGone("转接返回时通道已挂断");
+        }
+        // 直呼分机：以 Dial() 写入的 DIALSTATUS 为权威判定（无队列变量/事件）
+        if (request.isDirectDial()) {
+            return readDialOutcome(support, appResult, request);
         }
         QueueVariables vars = readVariables(support, state);
         boolean answered;
@@ -160,6 +174,27 @@ public class RealtimeQueueTransfer {
         return answered
                 ? TransferOutcome.answered(vars.status(), state.getAgent(), vars.waitSeconds(), vars.talkSeconds(), detail)
                 : TransferOutcome.unanswered(vars.status(), vars.waitSeconds(), detail);
+    }
+
+    /**
+     * 直呼分机结果判定：以 {@code Dial()} 写入的 {@code DIALSTATUS} 为权威依据。
+     * ANSWER=坐席已接听（通话结束后回切承接）；BUSY/NOANSWER/CHANUNAVAIL/CONGESTION 等为未接通（回切致歉）。
+     */
+    private TransferOutcome readDialOutcome(AgiSupport support, int appResult, TransferRequest request) {
+        String dialStatus;
+        try {
+            dialStatus = support.getVariable(SkillConstants.VAR_DIAL_STATUS);
+        } catch (Exception e) {
+            log.warn("[Realtime] 直呼分机结果变量读取失败, channel={}==>>{}", support.getName(), e.getMessage());
+            dialStatus = null;
+        }
+        boolean answered = SkillConstants.DIAL_STATUS_ANSWER.equalsIgnoreCase(dialStatus);
+        String detail = "分机=" + request.dialEndpoint()
+                + ", DIALSTATUS=" + (Fc.isBlank(dialStatus) ? "未写入" : dialStatus)
+                + ", 应用返回码=" + appResult;
+        return answered
+                ? TransferOutcome.answered(dialStatus, request.dialEndpoint(), 0, 0, detail)
+                : TransferOutcome.unanswered(dialStatus, 0, detail);
     }
 
     /**

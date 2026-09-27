@@ -13,37 +13,47 @@ import com.qidiangk.smart.aster.constants.CallMessageTypeEnum;
 import com.qidiangk.smart.aster.constants.CallRouteProcessEnum;
 import com.qidiangk.smart.aster.constants.StatusEnum;
 import com.qidiangk.smart.aster.dbs.dao.PhonePlaceDao;
+import com.qidiangk.smart.aster.dbs.dao.agent.AgentProfileDao;
 import com.qidiangk.smart.aster.dbs.dao.agent.AgentSkillDao;
 import com.qidiangk.smart.aster.dbs.dao.agent.CallAgentDao;
 import com.qidiangk.smart.aster.dbs.dao.asterisk.EndpointsDao;
 import com.qidiangk.smart.aster.dbs.dao.asterisk.QueueMembersDao;
 import com.qidiangk.smart.aster.dbs.dao.cdr.CallInfoDao;
 import com.qidiangk.smart.aster.dbs.dao.cdr.CallInfoDetailDao;
+import com.qidiangk.smart.aster.dbs.dao.cdr.CallInfoProfileDao;
 import com.qidiangk.smart.aster.dbs.dao.cdr.CallTransferInfoDao;
 import com.qidiangk.smart.aster.dbs.dao.ivr.CallRouteDao;
 import com.qidiangk.smart.aster.dbs.entity.PhonePlaceDO;
 import com.qidiangk.smart.aster.dbs.entity.agent.AgentDO;
+import com.qidiangk.smart.aster.dbs.entity.agent.AgentProfileDO;
 import com.qidiangk.smart.aster.dbs.entity.agent.AgentSkillDO;
 import com.qidiangk.smart.aster.dbs.entity.asterisk.EndpointsDO;
 import com.qidiangk.smart.aster.dbs.entity.asterisk.QueueMembersDO;
 import com.qidiangk.smart.aster.dbs.entity.cdr.CallInfoDO;
 import com.qidiangk.smart.aster.dbs.entity.cdr.CallInfoDetailDO;
+import com.qidiangk.smart.aster.dbs.entity.cdr.CallInfoProfileDO;
 import com.qidiangk.smart.aster.dbs.entity.cdr.CallTransferInfoDO;
 import com.qidiangk.smart.aster.dbs.entity.ivr.CallRouteDO;
 import com.qidiangk.smart.aster.pojo.UserIntent;
 import com.qidiangk.smart.aster.pojo.dto.ActionDTO;
-import com.qidiangk.smart.aster.realtime.*;
-import com.qidiangk.smart.aster.realtime.model.*;
+import com.qidiangk.smart.aster.realtime.RealtimeCallSession;
+import com.qidiangk.smart.aster.realtime.RealtimeSessionRunner;
 import com.qidiangk.smart.aster.realtime.media.RealtimeMediaPipeline;
+import com.qidiangk.smart.aster.realtime.model.RealtimeModelAdapter;
+import com.qidiangk.smart.aster.realtime.model.RealtimeModelAdapterFactory;
+import com.qidiangk.smart.aster.realtime.model.RealtimeModelSession;
+import com.qidiangk.smart.aster.realtime.model.RealtimeSessionConfig;
 import com.qidiangk.smart.aster.realtime.skill.SkillRegistry;
 import com.qidiangk.smart.aster.service.IProcessService;
 import com.qidiangk.smart.aster.service.IVariableService;
+import com.qidiangk.smart.aster.utils.VariableUtil;
 import com.qidiangk.smart.resource.api.feign.FileClient;
 import com.qidiangk.smart.system.api.cache.param.ParamCache;
 import com.qidiangk.smart.system.api.dto.CityDTO;
 import com.qidiangk.smart.system.api.feign.SystemClient;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
+import org.apache.commons.text.StringSubstitutor;
 import org.springframework.retry.annotation.Backoff;
 import org.springframework.retry.annotation.Retryable;
 import org.springframework.scheduling.annotation.Async;
@@ -56,6 +66,7 @@ import top.jpower.core.util.utils.*;
 
 import java.io.IOException;
 import java.util.*;
+import java.util.stream.Collectors;
 
 /**
  * @author mr.g
@@ -68,6 +79,7 @@ public class ProcessServiceImpl implements IProcessService {
     private final CallInfoDao callInfoDao;
     private final CallTransferInfoDao callTransferInfoDao;
     private final CallInfoDetailDao callInfoDetailDao;
+    private final CallInfoProfileDao callInfoProfileDao;
     private final FileClient fileClient;
     private final CallRouteDao callRouteDao;
     private final ObjectMapper objectMapper;
@@ -78,6 +90,7 @@ public class ProcessServiceImpl implements IProcessService {
     private final CallAgentDao callAgentDao;
     private final AgentSkillDao agentSkillDao;
     private final IVariableService variableService;
+    private final AgentProfileDao agentProfileDao;
 
     private final RealtimeModelAdapterFactory adapterFactory;
     /** 技能注册表（拦截器链 + 工具处理器 + 工具定义，无实现时均为空） */
@@ -110,11 +123,15 @@ public class ProcessServiceImpl implements IProcessService {
             if (Fc.isNotEmpty(pcm)) {
                 String prefix = typeEnum == CallMessageTypeEnum.USER ? "user_" : (typeEnum == CallMessageTypeEnum.KF ? "bot_" : "transfer_");
                 byte[] wav = WavUtil.isWav(pcm) ? pcm : WavUtil.wrapPcm(pcm, 8000);
-                R<Long> fileR = fileClient.uploadByte(wav, prefix+uniqueId + "_" + RandomUtil.randomString(8) + ".wav");
-                if (fileR.isStatus()) {
-                    callInfoDetailDO.setFileId(fileR.getData());
-                } else {
-                    log.error("上传文件失败：{}", JSON.toJSONString(fileR));
+                try {
+                    R<Long> fileR = fileClient.uploadByte(wav, prefix+uniqueId + "_" + RandomUtil.randomString(8) + ".wav");
+                    if (fileR.isStatus()) {
+                        callInfoDetailDO.setFileId(fileR.getData());
+                    } else {
+                        log.error("上传文件失败：{}", JSON.toJSONString(fileR));
+                    }
+                } catch (Exception e) {
+                    log.error("上传文件失败：{}", e.getMessage());
                 }
             }
             callInfoDetailDO.setMessage(content);
@@ -244,18 +261,38 @@ public class ProcessServiceImpl implements IProcessService {
     /**
      * 实时对话
      *
-     * @param agentId    智能体ID
+     * @param agentId   智能体ID
      * @param support
+     * @param outParams
      * @author mr.g
      **/
     @Override
-    public void realtime(String agentId, AgiSupport support) {
+    public void realtime(String agentId, AgiSupport support, Map<String, Object> outParams) {
         // ── 1. 加载智能体配置 ──
         AgentDO agent = callAgentDao.getById(agentId);
-        List<AgentSkillDO> agentSkillDOList = agentSkillDao.listByAgentId(agentId);
+        if (agent == null) {
+            log.error("[Realtime] 智能体不存在, 挂断通话, agentId={}", agentId);
+            support.hangup();
+            return;
+        }
 
-        // ── 1.1 动态变量解析：并发调用第三方接口获取数据，替换提示词/开场语/静默挂机结束语中的 ${} 占位符 ──
+        // ── 1.0 变量 ──
+        Optional<AgentProfileDO> usedProfile = applyProfilePlaceholders(agent);
         Map<String, Object> dynamicVars = variableService.resolve(agent, support);
+        // 把外呼参数合并到变量中
+        if (Fc.isNotEmpty(outParams)) {
+            // 冗余存储结构化参数
+            dynamicVars.put("out_call_params", outParams);
+            // 扁平化存储
+            outParams.forEach((k, v) -> {
+                if (k != null && v != null) {
+                    dynamicVars.put("out_call_params." + k, v);
+                }
+            });
+        }
+        usedProfile.ifPresent(profile -> persistCallInfoProfiles(profile, dynamicVars, support));
+
+        List<AgentSkillDO> agentSkillDOList = agentSkillDao.listByAgentId(agentId);
 
         // ── 1.2 路由适配策略 ──
         RealtimeSessionConfig config = RealtimeSessionConfig.from(agent, dynamicVars);
@@ -291,4 +328,86 @@ public class ProcessServiceImpl implements IProcessService {
         // ── 4. 会话调度：启动播放链路 → 单入口信号主循环 → 释放资源（阻塞至通话结束，须在 AGI 线程） ──
         sessionRunner.run(support, session, pipeline, config);
     }
+
+    /**
+     * 解析并渲染提示词中的用户画像占位符 ${用户画像.<ID>.<名称>}，就地更新 {@link AgentDO#getInstructions()}。
+     * <p>
+     * 按职责拆分为三个独立步骤，任一步骤失败均不阻塞通话流程：
+     * <ol>
+     *   <li><b>占位符提取与解析</b>：{@link VariableUtil#queryProfileIdFirst} 抽取主体 → Stream 去重 →
+     *       {@link VariableUtil#parseId} 转 {@code Long}，非法 ID 立即 warn；</li>
+     *   <li><b>数据库批量查询</b>：仅当存在合法 ID 时调用 {@code listByIds}，避免无效 IO；未命中的 ID 汇总 warn；</li>
+     *   <li><b>结果替换与映射</b>：{@link VariableUtil#resolveProfilePlaceholders} 无条件渲染 instructions，
+     *       缺失记录/空 template 统一替换为空串，防止占位符被 TTS 原样播报。</li>
+     * </ol>
+     *
+     * @param agent 智能体（就地更新其 instructions）
+     * @return 命中且 template 非空的首个画像（用于落库 call_info_profile）；无占位符/全部未命中时返回 {@link Optional#empty()}
+     */
+    public Optional<AgentProfileDO> applyProfilePlaceholders(AgentDO agent) {
+        // ── Step 1: 占位符提取与解析 ──
+        List<String> bodies = VariableUtil.queryProfileIdFirst(agent.getInstructions());
+        if (Fc.isEmpty(bodies)) {
+            return Optional.empty();
+        }
+        List<String> distinctBodies = bodies.stream().distinct().toList();
+        Set<Long> profileIds = distinctBodies.stream()
+                .map(VariableUtil::parseId)
+                .filter(Fc::notNull)
+                .collect(Collectors.toCollection(LinkedHashSet::new));
+        if (profileIds.size() < distinctBodies.size()) {
+            List<String> invalidBodies = distinctBodies.stream()
+                    .filter(body -> Fc.isNull(VariableUtil.parseId(body)))
+                    .toList();
+            log.warn("[Realtime] 用户画像占位符 ID 非法, agentId={}, bodies={}", agent.getId(), invalidBodies);
+        }
+
+        // ── Step 2: 数据库批量查询（空 ID 集合直接跳过 IO） ──
+        List<AgentProfileDO> profiles = profileIds.isEmpty()
+                ? List.of()
+                : agentProfileDao.listTemplateByIds(profileIds);
+
+        // ── Step 3: 结果替换与映射（无条件渲染，防止占位符原样播报） ──
+        VariableUtil.resolveProfilePlaceholders(profiles, agent, distinctBodies);
+        if (profiles.size() < profileIds.size()) {
+            Set<Long> hitIds = profiles.stream().map(AgentProfileDO::getId).collect(Collectors.toSet());
+            Set<Long> missingIds = profileIds.stream()
+                    .filter(id -> !hitIds.contains(id))
+                    .collect(Collectors.toCollection(LinkedHashSet::new));
+            log.warn("[Realtime] 用户画像记录缺失, agentId={}, missingIds={}", agent.getId(), missingIds);
+        }
+
+        // 只返回 template 非空的首个画像，避免落库空串脏数据
+        return profiles.stream()
+                .filter(p -> Fc.isNotBlank(p.getTemplate()))
+                .findFirst();
+    }
+
+
+    /**
+     * 将本次通话命中的用户画像模版落库到 call_info_profile,只保存一个
+     *
+     * @param profile    本次命中的画像模版列表（为空时直接返回）
+     * @param dynamicVars 动态变量映射（变量ID.label → 实际值）
+     * @param support     AGI 上下文，提供通话 uniqueId
+     */
+    private void persistCallInfoProfiles(AgentProfileDO profile, Map<String, Object> dynamicVars, AgiSupport support) {
+        if (Fc.isNull(profile)) {
+            return;
+        }
+        String uniqueId = Fc.isNull(support) ? null : support.getUniqueId();
+        CallInfoDO callInfo = Fc.isBlank(uniqueId) ? null : callInfoDao.getByLinkedId(uniqueId);
+        if (Fc.notNull(callInfo)) {
+            String namePlaceholderKey = VariableUtil.getNamePlaceholderKey(profile.getName());
+            String nameValue = Fc.isBlank(namePlaceholderKey) ? "" : MapUtil.getStr(dynamicVars, namePlaceholderKey);
+            String profileInfo = Fc.isBlank(profile.getTemplate()) ? "" : StringSubstitutor.replace(profile.getTemplate(), dynamicVars);
+
+            callInfoProfileDao.save(new CallInfoProfileDO()
+                    .setCallInfoId(callInfo.getId())
+                    .setName(nameValue)
+                    .setProfileInfo(profileInfo));
+
+        }
+    }
+
 }

@@ -1,6 +1,7 @@
 package com.qidiangk.smart.system.service.tenant.impl;
 
 import cn.hutool.core.util.NumberUtil;
+import com.qidiangk.smart.system.dbs.entity.role.CoreRoleFunction;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
 import com.qidiangk.smart.common.constants.CacheNames;
@@ -90,9 +91,12 @@ public class TenantServiceImpl extends BaseServiceImpl<CoreTenantMapper, CoreTen
 		List<String> tenantCodes = tenantDao.listTenantCodeInIds(ids);
         if (Fc.isNotEmpty(tenantCodes)) {
             orgDao.remove(Wrappers.getQueryWrapper().in(CoreOrg::getTenantCode, tenantCodes));
-            roleDao.remove(Wrappers.getQueryWrapper().in(CoreOrg::getTenantCode, tenantCodes));
-            roleFunctionDao.remove(Wrappers.getQueryWrapper().in(CoreOrg::getTenantCode, tenantCodes));
-            dictDao.remove(Wrappers.getQueryWrapper().in(CoreOrg::getTenantCode, tenantCodes));
+            List<Long> roleIds = roleDao.listIdByTenantCodes(tenantCodes);
+            if (Fc.isNotEmpty(roleIds)) {
+                roleFunctionDao.remove(Wrappers.getQueryWrapper().in(CoreRoleFunction::getRoleId, roleIds));
+            }
+            roleDao.remove(Wrappers.getQueryWrapper().in(CoreRole::getTenantCode, tenantCodes));
+            dictDao.remove(Wrappers.getQueryWrapper().in(CoreDict::getTenantCode, tenantCodes));
             userClient.removeTenantAll(tenantCodes);
         }
 		return tenantDao.removeByIds(ids);

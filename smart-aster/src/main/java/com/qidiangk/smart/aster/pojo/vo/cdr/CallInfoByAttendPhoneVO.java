@@ -1,12 +1,11 @@
 package com.qidiangk.smart.aster.pojo.vo.cdr;
 
-import com.mybatisflex.annotation.Column;
-import io.swagger.v3.oas.annotations.media.Schema;
-import lombok.Data;
 import com.qidiangk.smart.aster.constants.CallHangStateEnum;
 import com.qidiangk.smart.aster.constants.CallOutTypeEnum;
 import com.qidiangk.smart.aster.constants.CallStateEnum;
 import com.qidiangk.smart.aster.constants.CallTypeEnum;
+import io.swagger.v3.oas.annotations.media.Schema;
+import lombok.Data;
 import top.jpower.core.dbs.dictbind.annotation.Dict;
 
 import java.io.Serializable;

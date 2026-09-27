@@ -216,7 +216,6 @@ public class ActionDTO {
              * 播报内容（固定话术文本，或驱动模型生成引导语的系统指令），支持 ${} 占位符渲染
              **/
             @Schema(description = "播报内容（固定话术文本或驱动指令），支持 ${} 占位符")
-            @NotBlank(groups = {Validation.Create.class, Validation.Update.class}, message = "播报内容 不可为空")
             private String content;
 
         }

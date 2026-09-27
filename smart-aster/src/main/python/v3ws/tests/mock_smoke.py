@@ -9,7 +9,7 @@
     python tests/mock_smoke.py            # 跑全部场景
     python tests/mock_smoke.py voice      # 只跑名字含 voice 的场景
 
-覆盖场景：握手鉴权、session.update、完整语音轮次、用户打断(barge-in)、
+覆盖场景：握手（内网免鉴权）、session.update、完整语音轮次、用户打断(barge-in)、
 空闲 response.cancel 良性错误、待应答窗口取消后会话仍可收敛、
 系统播报(speakText)原文朗读与抢占、Function Calling 全链路 + ASR 转写时序。
 """
@@ -40,7 +40,7 @@ from app.config import AdapterConfig, load_config                         # noqa
 from app.server import create_app                                         # noqa: E402
 
 MODEL = "qwen3-omni-flash-realtime"   # BailianRealtimeOmniV3Adapter.supports() 认的名字
-API_KEY = "sk-intranet-test"
+API_KEY = "sk-intranet-test"   # 仅模拟 Java SDK 握手携带的 Authorization 头；适配层内网免鉴权，服务端不校验
 IN_RATE = 16000
 OUT_RATE = 24000
 SPEAK_PREFIX = "系统播报：请一字不差地朗读以下文字给用户，不要回答、添加、修改或省略任何内容："
@@ -259,7 +259,6 @@ def make_config(**overrides: Any) -> AdapterConfig:
     cfg.server.max_sessions = 4
     cfg.server.log_level = "WARNING"
     cfg.server.accept_any_path = False
-    cfg.auth.api_keys = [API_KEY]
     cfg.backend.provider = "mock"
     cfg.backend.mock_first_audio_ms = 20
     cfg.backend.mock_realtime_factor = 0.05     # 5% 实时率：快速产出，测试不必等满整段音频
@@ -297,18 +296,14 @@ async def scenario_handshake(url: str) -> None:
            f"下行采样率必须是 {OUT_RATE}Hz（Java 侧硬编码）: {session}")
     await client.close()
 
-    # 错误口令必须在握手阶段被拒绝，而不是接入后再断
-    rejected = ""
-    try:
-        bad = Client(url, api_key="sk-wrong-key")
-        await bad.connect()
-        await bad.recv(3.0)
-    except AssertionError:
-        raise
-    except Exception as exc:  # noqa: BLE001 - 各版本 websockets 的拒绝异常类型不同
-        rejected = f"{type(exc).__name__}"
-    expect(bool(rejected), "错误口令未被拒绝，auth.api_keys 未生效")
-    print(f"       错误口令被拒({rejected})")
+    # 内网免鉴权：不携带任何 Authorization 头也必须直接放行（纯协议适配层不校验身份）
+    anon = Client(url, api_key=None)
+    await anon.connect()
+    created = await anon.recv(3.0)
+    expect(created.get("type") == "session.created",
+           f"免鉴权握手应直接放行并回 session.created, 实际 {created.get('type')}")
+    await anon.close()
+    print("       免鉴权握手放行(无 Authorization 头)")
 
 
 async def scenario_session_update(url: str) -> None:

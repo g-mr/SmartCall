@@ -1,0 +1,81 @@
+# =============================================================================
+# Qwen3-TTS WebSocket 适配层 —— 生产部署编排（仅适配层，不含模型侧）
+# -----------------------------------------------------------------------------
+# 这里只编排一个纯 CPU 的协议适配层服务。模型侧（内网 Qwen3-TTS-12Hz-1.7B-CustomVoice
+# 的 vLLM-Omni OpenAI 兼容 HTTP 端点 /v1/audio/speech）已在别处部署完毕，通过同目录 .env
+# 里的 BACKEND_URL 指向它即可——compose 不启动任何模型，也不含任何 GPU / 推理框架。
+#
+# 所有关键参数集中在 .env（由 .env.example 复制而来），改配置无需动本文件。
+# 变量映射：.env 的简短名 → 容器内 TTSWS_* 分层配置（见 environment 段）。
+#
+# 职责分离：本文件只做「运行编排」，不构建镜像。镜像须先用同目录 Dockerfile 独立构建
+#   （外网机器构建 → docker save/push → 内网机器 docker load/pull），构建命令见 Dockerfile 头部。
+#
+# 用法：
+#   cp .env.example .env && vi .env      # 填 BACKEND_URL / SERVED_MODEL / VOICE 等
+#   docker compose up -d                 # 复用/拉取已构建镜像并后台启动（不触发构建）
+#   docker compose ps && docker compose logs -f tts
+#   docker compose down                  # 停止并移除
+#
+# Java 侧零改动接入：把 ivr.dashscope.websocket-url 指向
+#   ws://<本机IP>:${HOST_PORT}/api-ws/v1/realtime
+# 即可（详见 README.md）。
+# =============================================================================
+
+services:
+  tts:
+    # 运行镜像：必须预先构建/加载到本机——本文件只做编排、不含任何构建逻辑。
+    #   构建步骤见同目录 Dockerfile 头部与 README「生产部署」；外网构建 → docker save →
+    #   内网 docker load（或推/拉私有仓库）后再 docker compose up -d。
+    #   若本机与仓库均无此镜像，compose 会尝试拉取并失败——这正是「先构建、后运行」的预期。
+    image: ${IMAGE:-smartcall/qwen3-tts-ws}:${TAG:-1.0.0}
+    container_name: ${CONTAINER_NAME:-qwen3-tts-ws}
+    # init 托管 PID 1，确保 SIGTERM 优雅关闭：进行中的合成能发完 response.done 再断开
+    init: true
+    restart: unless-stopped
+    ports:
+      # 宿主机端口 → 容器内固定 8092
+      # Java 侧 ivr.dashscope.websocket-url 填 ws://<本机IP>:${HOST_PORT}/api-ws/v1/realtime
+      - "${HOST_PORT:-8092}:8092"
+    environment:
+      # ---- 内网 Qwen3-TTS 推理服务（vLLM-Omni OpenAI 兼容端点，必填）----
+      # 例如 vllm serve Qwen/Qwen3-TTS-12Hz-1.7B-CustomVoice --omni --port 8000 → http://10.0.0.22:8000/v1
+      TTSWS_BACKEND__BASE_URL: ${BACKEND_URL:?请在 .env 设置 BACKEND_URL，例如 http://10.0.0.22:8000/v1}
+      # 上游模型服务鉴权 key（适配层→模型）：自部署 vLLM 端点通常免校验可留 EMPTY
+      TTSWS_BACKEND__API_KEY: ${BACKEND_API_KEY:-EMPTY}
+      # 后端类型：openai_speech(REST 二进制，生产首选) | sse(HTTP SSE 流式) | mock(联调)
+      TTSWS_BACKEND__PROVIDER: ${BACKEND_PROVIDER:-openai_speech}
+      # ---- 上游模型名：适配层一律用 SERVED_MODEL 请求上游，忽略 Java 握手传来的 ?model= ----
+      # 须与 vllm serve 时注册/暴露的模型名一致；Java 侧 model 保持云名(qwen3-tts-flash-realtime)即可、零改动
+      TTSWS_MODEL__DEFAULT_MODEL: ${SERVED_MODEL:-Qwen/Qwen3-TTS-12Hz-1.7B-CustomVoice}
+      # ---- 默认音色（Qwen3-TTS CustomVoice 内置音色名，如 Vivian/Ryan，首字母大写）----
+      TTSWS_MODEL__DEFAULT_VOICE: ${VOICE:-Vivian}
+      # 音色映射：把 Java(百炼)音色名映射为内网 Qwen3-TTS 音色名，JSON 对象；留空则原样透传
+      # 例如在 .env 设 VOICE_MAP={"Cherry":"Vivian","Ethan":"Ryan"}（复杂映射建议挂载 tts.yaml 配置）
+      TTSWS_MODEL__VOICE_MAP: ${VOICE_MAP:-}
+      # ---- 输出采样率：须与 Java 侧 DashScopeProperty.TtsOption.sampleRate 一致（电话默认 8000）----
+      TTSWS_MODEL__OUTPUT_SAMPLE_RATE: ${OUTPUT_SAMPLE_RATE:-8000}
+      # 上游模型原生采样率（Qwen3-TTS 固定 24000，适配层据此重采样到 OUTPUT_SAMPLE_RATE）
+      TTSWS_MODEL__MODEL_SAMPLE_RATE: ${MODEL_SAMPLE_RATE:-24000}
+      # 合成语言提示：Auto | Chinese | English | Japanese | Korean ...
+      TTSWS_MODEL__LANGUAGE: ${LANGUAGE:-Auto}
+      # 请求上游的音频格式：pcm(推荐，裸流) | wav（若上游只回 wav，适配层会自动剥离 RIFF 头）
+      TTSWS_BACKEND__RESPONSE_FORMAT: ${RESPONSE_FORMAT:-pcm}
+      # 下发给 Java 的每个 response.audio.delta 分片时长(ms)
+      TTSWS_TTS__CHUNK_MS: ${CHUNK_MS:-100}
+      # ---- 并发闸门：超限以 1013(Try Again Later) 拒绝握手 ----
+      TTSWS_SERVER__MAX_SESSIONS: ${MAX_SESSIONS:-64}
+      # 单后端并发合成上限（保护 GPU）
+      TTSWS_BACKEND__MAX_CONCURRENT_REQUESTS: ${MAX_CONCURRENT_REQUESTS:-16}
+      # 日志级别：DEBUG 可打印上游请求体与逐帧事件，联调期用
+      TTSWS_SERVER__LOG_LEVEL: ${LOG_LEVEL:-INFO}
+    # 可选：挂载本地 tts.yaml 覆盖镜像内默认配置（调分片/超时/音色映射等高级项时启用）
+    # volumes:
+    #   - ./config/tts.yaml:/app/config/tts.yaml:ro
+    logging:
+      driver: json-file
+      options:
+        max-size: "10m"
+        max-file: "3"
+    # 存活探针沿用镜像内 HEALTHCHECK（tools/healthcheck.py，只判本进程能否应答）；
+    # docker compose ps 会显示 (healthy)。就绪探针可用 curl http://<IP>:${HOST_PORT}/healthz

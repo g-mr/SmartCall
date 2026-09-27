@@ -76,4 +76,14 @@ public class CoreRoleDao extends JpowerServiceImpl<CoreRoleMapper, CoreRole> {
 	public List<String> getRoleNameByIds(List<Long> roleIds) {
 		return super.objListAs(Wrappers.getQueryWrapper().select(CoreRole::getName).in(CoreRole::getId,roleIds), String.class);
 	}
+
+	/**
+	 * 根据租户编码集合查询角色ID列表
+	 *
+	 * @param tenantCodes 租户编码集合
+	 * @return 角色ID列表
+	 */
+	public List<Long> listIdByTenantCodes(List<String> tenantCodes) {
+		return super.objListAs(Wrappers.getQueryWrapper().select(CoreRole::getId).in(CoreRole::getTenantCode, tenantCodes), Long.class);
+	}
 }

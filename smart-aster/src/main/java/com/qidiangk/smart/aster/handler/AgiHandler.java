@@ -27,6 +27,7 @@ import top.jpower.core.asterisk.properties.AsteriskProperties;
 import top.jpower.core.asterisk.utils.AgiContext;
 import top.jpower.core.dbs.tenant.TenantBroker;
 import top.jpower.core.util.utils.Fc;
+import top.jpower.core.util.utils.StringUtil;
 
 import java.io.File;
 import java.util.Collection;
@@ -67,6 +68,10 @@ public class AgiHandler extends AgiAbstractScript {
         String endpointName = StrUtil.subBetween(agiSupport.channel().getName(), "/", "-");
         EndpointsDO endpoint = endpointsDao.getById(endpointName);
 
+        String paramsId = agiSupport.getVariable(PARAMS.getName());
+        Map<String, Object> outParams = redissonClient.<Map<String, Object>>getBucket("call:variable:"+paramsId).getAndDelete();
+        log.info("外呼初始参数===={}===>>{}", paramsId, outParams);
+
         TenantBroker.runAs(endpoint.getTenantid(),tenantCode -> {
 
             // 设置录音
@@ -81,9 +86,9 @@ public class AgiHandler extends AgiAbstractScript {
             agiSupport.answer();
 
             // 先查看是否是智能体通话
-            String agentId = agiSupport.getVariable(AGENT_ID.getName());
-            if (Fc.isNotBlank(agentId)) {
-                processService.realtime(agentId, agiSupport);
+            if (isAgent(endpoint, agiSupport)) {
+                String agentId = agiSupport.getVariable(AGENT_ID.getName());
+                processService.realtime(agentId, agiSupport, outParams);
             } else {
                 // 1=呼入 2=呼出
                 Integer type = Fc.toInt(agiSupport.getCallType(), CallRouteProcessEnum.INTEND.getValue());
@@ -116,11 +121,7 @@ public class AgiHandler extends AgiAbstractScript {
                 });
                 log.info("当前的坐席数量===>>{}", kfNum.get());
                 AgiContext.cache(agiSupport.channel()).put("kfNum", kfNum.get());
-
-                String paramsId = agiSupport.getVariable(PARAMS.getName());
-                Map<String, Object> params = redissonClient.<Map<String, Object>>getBucket("call:variable:"+paramsId).getAndDelete();
-                log.info("外呼初始参数===={}===>>{}", paramsId, params);
-                AgiContext.cache(agiSupport.channel()).put(PARAMS.getName(), params);
+                AgiContext.cache(agiSupport.channel()).put(PARAMS.getName(), outParams);
 
                 // 获取流程
                 Long routeId = Fc.toLong(agiSupport.getVariable(ROUTE_ID.getName()));
@@ -143,6 +144,19 @@ public class AgiHandler extends AgiAbstractScript {
             }
         });
 
+    }
+
+    /**
+     * 是否智能体
+     */
+    private boolean isAgent(EndpointsDO endpoint, AgiSupport agiSupport) {
+        if (StringUtil.contains(endpoint.getSetVar(), AGENT_ID.getName())){
+            String routeId = agiSupport.getVariable(ROUTE_ID.getName());
+            return Fc.isBlank(routeId);
+        } else {
+            String agentId = agiSupport.getVariable(AGENT_ID.getName());
+            return Fc.isNotBlank(agentId);
+        }
     }
 
 }

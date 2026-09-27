@@ -3,6 +3,7 @@ package com.qidiangk.smart.aster.realtime;
 import com.qidiangk.smart.aster.realtime.function.FunctionCallRequest;
 import com.qidiangk.smart.aster.realtime.model.RealtimeModelSession;
 import com.qidiangk.smart.aster.realtime.transfer.TransferOutcome;
+import com.qidiangk.smart.aster.realtime.transfer.TransferRequest;
 
 /**
  * 会话控制事件（全部投递到会话的<b>单线程控制事件循环</b>串行处理）
@@ -96,15 +97,14 @@ public interface SessionEvent {
     record HangupRequested(String closingMessage, boolean queued) implements SessionEvent {}
 
     /**
-     * 技能请求转人工
+     * 请求转人工（队列排队或直呼分机，目标与“结束后是否回切 AI”均由 {@link TransferRequest} 描述）
      *
-     * @param queueName             目标坐席队列名
-     * @param ringTime              排队超时（秒）
-     * @param announceContent       转人工前播报内容（为空则不播报直接入队；非空则先播报、播完再入队）
+     * @param request               转接目标（队列名或直呼分机 + 超时 + 结束后是否回切 AI）
+     * @param announceContent       转人工前播报内容（为空则不播报直接转接；非空则先播报、播完再转接）
      * @param announceByInstruction 播报模式：true=指令驱动模型生成引导语，false=固定话术原文朗读
      * @param queued                true=顺延型（AFTER_TURN）：等待模型音频播完后再执行转接序列；false=阻断型：立即抢断
      */
-    record TransferRequested(String queueName, int ringTime, String announceContent, boolean announceByInstruction, boolean queued) implements SessionEvent {}
+    record TransferRequested(TransferRequest request, String announceContent, boolean announceByInstruction, boolean queued) implements SessionEvent {}
 
     /**
      * 转人工回切：AGI 线程已完成媒体流与模型连接重建，交由控制线程复位轮次状态并进入 CONVERSING

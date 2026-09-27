@@ -1,6 +1,7 @@
 package com.qidiangk.smart.aster.realtime.media;
 
 import lombok.extern.slf4j.Slf4j;
+import top.jpower.core.asterisk.media.AudioPacer;
 import top.jpower.core.asterisk.media.AudioSocketProtocol;
 import top.jpower.core.asterisk.media.MediaStreamPlayer;
 import top.jpower.core.asterisk.media.MediaStreamSession;

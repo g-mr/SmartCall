@@ -23,8 +23,8 @@ if _ROOT not in sys.path:
     sys.path.insert(0, _ROOT)
 
 from app import audio as audio_util                                     # noqa: E402
-from app.backend.base import KIND_AUDIO, KIND_FINISH, KIND_TEXT, KIND_USAGE  # noqa: E402
-from app.backend.openai_http import OpenAiHttpBackend, _StreamState      # noqa: E402
+from app.backend.base import KIND_AUDIO, KIND_FINISH, KIND_TEXT, KIND_USAGE, TurnRequest  # noqa: E402
+from app.backend.openai_http import OpenAiHttpBackend, _StreamState, _ThinkStripper  # noqa: E402
 from app.config import HistoryConfig, ModelConfig, load_config           # noqa: E402
 from app.protocol import events                                          # noqa: E402
 from app.protocol.session_model import (                                 # noqa: E402
@@ -34,7 +34,7 @@ from app.protocol.session_model import (                                 # noqa:
 )
 from app.session.history import ConversationHistory, ToolCallRecord      # noqa: E402
 from app.session.omni_session import OmniSession                         # noqa: E402
-from app.vad.detector import TurnDetector, create_detector               # noqa: E402
+from app.vad.detector import TurnDetector, WebRtcDetector, create_detector  # noqa: E402
 
 IN_RATE = 16000
 OUT_RATE = 24000
@@ -175,8 +175,10 @@ def check_session_state_merge() -> None:
     cfg = load_config()
     state = SessionState.create("qwen3-omni-flash-realtime", cfg.model, cfg.vad)
     expect(bool(state.id), "session.id 为空，Java SDK 会 NPE 中断读线程")
-    expect(state.resolved_model == cfg.model.resolve("qwen3-omni-flash-realtime"),
-           f"模型别名未解析: {state.resolved_model}")
+    # 客户端名只用于回显，上游一律用 default_model：resolved_model 恒等于 default_model
+    expect(state.model == "qwen3-omni-flash-realtime", f"客户端原始模型名未保留(回显用): {state.model}")
+    expect(state.resolved_model == cfg.model.default_model,
+           f"上游模型名未统一为 default_model: {state.resolved_model}")
     state.merge(JAVA_SESSION_UPDATE["session"], cfg.model)
     expect(state.voice == "Chelsie", f"voice 未生效: {state.voice}")
     expect(state.input_audio_format == "pcm" and state.output_audio_format == "pcm", "音频格式字段未生效")
@@ -185,6 +187,40 @@ def check_session_state_merge() -> None:
     expect(len(state.tools) == 1, f"tools 未生效: {state.tools}")
     payload = state.to_dict()
     expect(payload.get("id") == state.id, "session.created/updated 的 session.id 与内部状态不一致")
+
+
+@check
+def check_session_state_nested_rate_negotiation() -> None:
+    """电话直连话路(BailianRealtimeSession Omni 系列)用嵌套 audio.{input,output}.format.sample_rate
+    声明 8kHz 上/下行；适配层必须据此把 input 与 output 都协商为 8000。漏掉上行会让 8kHz 被当 16kHz
+    → 用户语音变速变调，模型听不懂(答非所问/反复重播开场白)、ASR 转写为空或乱码、VAD 时间轴压缩一半。
+    V3 扁平报文不带嵌套结构，应保留配置默认(其上行确为 16kHz)；非白名单值不得带偏。"""
+    cfg = load_config()
+    # ① 电话话路：嵌套声明 input/output 均 8000 → 双向协商覆盖
+    state = SessionState.create("qwen3-omni-plus-realtime", cfg.model, cfg.vad)
+    expect(state.input_sample_rate == cfg.model.input_sample_rate, "初始上行采样率应取配置默认")
+    state.merge({
+        "modalities": ["text", "audio"],
+        "audio": {
+            "input": {"format": {"type": "pcm", "sample_rate": 8000}},
+            "output": {"format": {"type": "pcm", "sample_rate": 8000}},
+        },
+    }, cfg.model)
+    expect(state.input_sample_rate == 8000,
+           f"嵌套上行采样率未协商为 8000(8kHz 上行会被当 16kHz→用户语音变调): {state.input_sample_rate}")
+    expect(state.output_sample_rate == 8000, f"嵌套下行采样率未协商为 8000: {state.output_sample_rate}")
+    # ② V3 扁平报文：无嵌套 audio.*.format → 保留配置默认
+    v3 = SessionState.create("qwen3-omni-plus-realtime", cfg.model, cfg.vad)
+    v3.merge(JAVA_SESSION_UPDATE["session"], cfg.model)
+    expect(v3.input_sample_rate == cfg.model.input_sample_rate,
+           f"V3 扁平报文不应改写上行采样率: {v3.input_sample_rate}")
+    expect(v3.output_sample_rate == cfg.model.output_sample_rate,
+           f"V3 扁平报文不应改写下行采样率: {v3.output_sample_rate}")
+    # ③ 非白名单采样率不得带偏：保留默认
+    bad = SessionState.create("qwen3-omni-plus-realtime", cfg.model, cfg.vad)
+    bad.merge({"audio": {"input": {"format": {"sample_rate": 12345}}}}, cfg.model)
+    expect(bad.input_sample_rate == cfg.model.input_sample_rate,
+           f"非白名单采样率被误采纳: {bad.input_sample_rate}")
 
 
 @check
@@ -269,6 +305,68 @@ def check_vad_shared_detector_isolation() -> None:
     a.close()
     expect(b.feed(tone(60, IN_RATE)) is not None, "close() 误关闭了共享检测器")
     b.close()
+
+
+@check
+def check_vad_no_orphan_start_on_blip() -> None:
+    """短毛刺不得触发 speech_started：破坏性打断发生在 start 而非 stop
+
+    内网日志里大量"用户打断"后紧跟一句垃圾转写（"Okay."/"看就。"/"ant"），
+    实为回声/噪声碎片。旧实现 start 仅需 2 帧(≈60ms)即发，砍掉响应后又因语音过短
+    无法成轮，形成"空打断"。现在 start 与 min_speech_ms 同源，短毛刺根本不发起说。
+    """
+    params = TurnDetection(threshold=0.5, silence_duration_ms=700, prefix_padding_ms=300)
+    turn = TurnDetector(create_detector(IN_RATE, "energy", 0.5, energy_threshold=420),
+                        IN_RATE, params, min_speech_ms=250)
+    got = turn.feed(tone(120, IN_RATE)) + turn.feed(silence(1000, IN_RATE))
+    kinds = [e.kind for e in got]
+    expect("start" not in kinds, f"短毛刺误触发 speech_started(破坏性打断): {kinds}")
+    expect("stop" not in kinds, f"短毛刺不应成轮: {kinds}")
+    turn.close()
+
+
+@check
+def check_vad_start_fires_on_sustained_speech() -> None:
+    """持续语音必须正常起说：抬高门槛不能误伤真实用户开口"""
+    params = TurnDetection(threshold=0.5, silence_duration_ms=700, prefix_padding_ms=300)
+    turn = TurnDetector(create_detector(IN_RATE, "energy", 0.5, energy_threshold=420),
+                        IN_RATE, params, min_speech_ms=250)
+    got = turn.feed(tone(600, IN_RATE)) + turn.feed(silence(1000, IN_RATE))
+    kinds = [e.kind for e in got]
+    expect(kinds == ["start", "stop"], f"持续语音未能正常成轮: {kinds}")
+    turn.close()
+
+
+@check
+def check_vad_barge_in_guard_suppresses_echo() -> None:
+    """播放期护栏：中等时长回声碎片不触发打断，真实抢话(长句)仍能触发
+
+    对应日志中 390~810ms 的垃圾句（回声）与 >2000ms 的真实抢话（"不是说了被打断了"）。
+    """
+    params = TurnDetection(threshold=0.5, silence_duration_ms=700, prefix_padding_ms=300)
+
+    def _fire(burst_ms: int) -> bool:
+        turn = TurnDetector(create_detector(IN_RATE, "energy", 0.5, energy_threshold=420),
+                            IN_RATE, params, min_speech_ms=250, barge_in_min_speech_ms=600)
+        turn.set_barge_in_guard(True)  # 模拟机器人正在播放
+        got = turn.feed(tone(burst_ms, IN_RATE)) + turn.feed(silence(400, IN_RATE))
+        turn.close()
+        return "start" in [e.kind for e in got]
+
+    expect(not _fire(400), "播放期 400ms 回声碎片误触发了打断")
+    expect(_fire(1000), "播放期 1000ms 真实抢话未能触发打断")
+
+
+@check
+def check_webrtc_aggressiveness_monotonic() -> None:
+    """webrtc 激进度必须随阈值单调递增（阈值越高→过滤越严）
+
+    回归保护：映射一旦写反，"调高阈值抑制误触发"反而会放宽检测，重现内网误打断。
+    """
+    modes = [WebRtcDetector._aggressiveness(t) for t in (0.2, 0.4, 0.5, 0.7, 0.9)]  # noqa: SLF001
+    expect(modes == sorted(modes), f"激进度未随阈值单调递增: {modes}")
+    expect(len(set(modes)) > 1, f"激进度未区分阈值档位: {modes}")
+    expect(WebRtcDetector._aggressiveness(0.5) >= 2, "阈值 0.5 应至少映射到 mode 2(偏严)")  # noqa: SLF001
 
 
 # ─────────────────────────── 对话历史 ───────────────────────────
@@ -378,6 +476,54 @@ def check_openai_streaming_continuation_chunk() -> None:
 
 
 @check
+def check_openai_modality_audio_in_content() -> None:
+    """自部署 vLLM-Omni 非标准形态：顶层 modality="audio"，Base64 WAV 放在 delta.content
+
+    复现内网日志故障（文本=111220字/音频=0字节）：若不读 modality 而把 content 当文本，
+    整段 Base64 WAV 会被当文本下发（无声）并污染历史，导致下一轮 token 超限。4 项契约：
+    音频被当音频而非文本、剔掉 RIFF 头、采样率取自 WAV fmt、文本增量为空。
+    """
+    pcm = tone(200, OUT_RATE)
+    wav_b64 = audio_util.b64_encode(audio_util.wav_wrap(pcm, OUT_RATE))
+    obj = {
+        "choices": [{"index": 0, "delta": {"role": "assistant", "content": wav_b64},
+                     "finish_reason": "stop"}],
+        "usage": {"prompt_tokens": 1920, "total_tokens": 1920},
+        "modality": "audio",
+    }
+    chunks = _parse(obj)
+    audios = [c for c in chunks if c.kind == KIND_AUDIO]
+    texts = [c.text for c in chunks if c.kind == KIND_TEXT]
+    expect(len(audios) == 1, f"modality=audio 帧未产出音频: {[c.kind for c in chunks]}")
+    expect(audios[0].audio == pcm, "音频未剥掉 RIFF 头，Java 侧会先播一声爆音")
+    expect(audios[0].sample_rate == OUT_RATE, f"采样率未取自 WAV fmt: {audios[0].sample_rate}")
+    expect(not any(t.startswith("UklGR") for t in texts), f"Base64 WAV 泄露到文本载体: {texts}")
+
+
+@check
+def check_openai_content_riff_magic_fallback() -> None:
+    """兜底魔数：即使上游漏发 modality，content 以 UklGR（Base64 "RIFF"）开头仍应当作音频"""
+    pcm = tone(120, OUT_RATE)
+    wav_b64 = audio_util.b64_encode(audio_util.wav_wrap(pcm, OUT_RATE))
+    # 故意不带 modality 字段，仅靠 RIFF 魔数识别
+    chunks = _parse({"choices": [{"index": 0, "delta": {"content": wav_b64}, "finish_reason": "stop"}]})
+    audios = [c for c in chunks if c.kind == KIND_AUDIO]
+    texts = [c.text for c in chunks if c.kind == KIND_TEXT]
+    expect(len(audios) == 1 and audios[0].audio == pcm, f"RIFF 魔数兜底未生效: {[c.kind for c in chunks]}")
+    expect(not texts, f"RIFF 开头的 content 不得当文本下发: {texts}")
+
+
+@check
+def check_openai_modality_text_stays_text() -> None:
+    """modality="text" 时 delta.content 仍走文本通道，不得因新增分流逻辑而误判为音频"""
+    chunks = _parse({"choices": [{"index": 0, "delta": {"content": " songwriter"}}], "modality": "text"})
+    texts = [c.text for c in chunks if c.kind == KIND_TEXT]
+    audios = [c for c in chunks if c.kind == KIND_AUDIO]
+    expect(texts == [" songwriter"], f"普通文本帧被误处理: {texts}")
+    expect(not audios, f"文本帧不得产出音频: {audios}")
+
+
+@check
 def check_openai_tool_calls_and_usage_only_frame() -> None:
     payload = {"choices": [{"index": 0, "delta": {"tool_calls": [
         {"index": 0, "id": "call_1", "type": "function",
@@ -392,6 +538,168 @@ def check_openai_tool_calls_and_usage_only_frame() -> None:
 
 
 @check
+def check_tools_passthrough_gate() -> None:
+    """工具透传开关：启用时透传 tools + tool_choice=auto；禁用时请求体不得残留任何工具字段"""
+    cfg = load_config()
+    backend = OpenAiHttpBackend(cfg)
+    try:
+        tools = [{"type": "function", "function": {"name": "hangup", "parameters": {"type": "object", "properties": {}}}}]
+        request = TurnRequest(request_id="gate", model="m", messages=[], tools=tools, wants_audio=False)
+        payload = backend._build_payload(request, stream=False)  # noqa: SLF001 - 白盒校验请求体契约
+        expect(payload.get("tools") == tools and payload.get("tool_choice") == "auto",
+               f"开关启用时应透传 tools 与 tool_choice=auto: {payload.get('tool_choice')!r}")
+        cfg.backend.tools_enabled = False
+        payload = backend._build_payload(request, stream=False)  # noqa: SLF001
+        expect("tools" not in payload and "tool_choice" not in payload,
+               f"开关禁用时不得出现工具相关字段: {sorted(payload)}")
+    finally:
+        try:
+            asyncio.get_event_loop().run_until_complete(backend.close())
+        except RuntimeError:
+            asyncio.new_event_loop().run_until_complete(backend.close())
+
+
+@check
+def check_additional_information_voice_passthrough() -> None:
+    """CustomVoice 音色/语言透传：顶层 additional_information 始终带 language=zh；
+    有音色时带 speaker=request.voice（Java 透传值），音色为空时跳过 speaker 键（不下发无效参数）。"""
+    backend = OpenAiHttpBackend(load_config())
+    try:
+        # 有声色：language + speaker 都在，speaker 取自 request.voice
+        req = TurnRequest(request_id="voice", model="m", messages=[], voice="Ethan", wants_audio=True)
+        info = backend._build_payload(req, stream=False).get("additional_information")  # noqa: SLF001 - 白盒校验请求体契约
+        expect(isinstance(info, dict) and info.get("language") == "zh",
+               f"additional_information.language 应固定为 zh: {info!r}")
+        expect(info.get("speaker") == "Ethan", f"speaker 应透传 request.voice: {info!r}")
+        # 音色为空且需合成音频（真实故障路径）：仍须带 language=zh，但不得出现 speaker 键
+        req_blank = TurnRequest(request_id="novoice", model="m", messages=[], voice="", wants_audio=True)
+        info_blank = backend._build_payload(req_blank, stream=False).get("additional_information")  # noqa: SLF001
+        expect(info_blank.get("language") == "zh", f"空音色轮仍须下发 language=zh: {info_blank!r}")
+        expect("speaker" not in info_blank, f"音色为空时不得下发 speaker 键: {info_blank!r}")
+    finally:
+        try:
+            asyncio.get_event_loop().run_until_complete(backend.close())
+        except RuntimeError:
+            asyncio.new_event_loop().run_until_complete(backend.close())
+
+
+@check
+def check_audio_synth_param_injected() -> None:
+    """音频合成参数：wants_audio 轮次注入 audio{voice,format=wav,language=zh}；单一注入块，
+    format/language 为硬编码固定值；voice 为空回退默认音色；纯文本轮次(wants_audio=False)不得出现 audio 键。"""
+    cfg = load_config()
+    cfg.model.voice = "Chelsie"
+    backend = OpenAiHttpBackend(cfg)
+    try:
+        # 有声色：audio.voice 取 request.voice，format=wav、language=zh
+        req = TurnRequest(request_id="a1", model="m", messages=[], voice="Ethan", wants_audio=True)
+        audio = backend._build_payload(req, stream=False).get("audio")  # noqa: SLF001 - 白盒校验请求体契约
+        expect(audio == {"voice": "Ethan", "format": "wav", "language": "zh"}, f"audio 合成参数错误: {audio!r}")
+        # 空音色：voice 回退默认(model.voice=Chelsie)，format/language 仍固定
+        req_blank = TurnRequest(request_id="a2", model="m", messages=[], voice="", wants_audio=True)
+        audio_blank = backend._build_payload(req_blank, stream=False).get("audio")  # noqa: SLF001
+        expect(audio_blank == {"voice": "Chelsie", "format": "wav", "language": "zh"},
+               f"空音色应回退默认 Chelsie 且 format=wav/language=zh: {audio_blank!r}")
+        # 纯文本轮次（如 ASR 转写）：不得注入 audio
+        req_text = TurnRequest(request_id="a3", model="m", messages=[], voice="Ethan", wants_audio=False)
+        expect("audio" not in backend._build_payload(req_text, stream=False),  # noqa: SLF001
+               "wants_audio=False 时不应下发 audio 合成参数")
+    finally:
+        try:
+            asyncio.get_event_loop().run_until_complete(backend.close())
+        except RuntimeError:
+            asyncio.new_event_loop().run_until_complete(backend.close())
+
+
+@check
+def check_think_stripper_single_frame() -> None:
+    """思考链完整落在单帧内：剥离后只保留正常文本"""
+    s = _ThinkStripper()
+    result = s.feed("Hello <think>world</think> Goodbye")
+    result += s.flush()
+    expect(result == "Hello  Goodbye", f"单帧剥离失败: {result!r}")
+
+
+@check
+def check_think_stripper_cross_frame() -> None:
+    """思考链标签跨帧分割：必须正确拼接并剥离"""
+    s = _ThinkStripper()
+    parts = [
+        s.feed("Hello <thi"),
+        s.feed("nk>reasoning content</thi"),
+        s.feed("nk>Goodbye"),
+        s.flush(),
+    ]
+    result = "".join(parts)
+    expect(result == "Hello Goodbye", f"跨帧剥离失败: {result!r}")
+
+
+@check
+def check_think_stripper_multiline() -> None:
+    """模拟真实日志中的多行思考链（英文推理 + 换行 + 中文回复）"""
+    s = _ThinkStripper()
+    raw = (
+        "<think>\n"
+        "Got it, let's tackle the problem. First, the user wants me to transcribe...\n"
+        "</think>\n\n"
+        "喂, 你好, 能听听好吗?"
+    )
+    # 模拟流式分片：每 20 字符一帧
+    parts = []
+    for i in range(0, len(raw), 20):
+        parts.append(s.feed(raw[i:i + 20]))
+    parts.append(s.flush())
+    result = "".join(parts)
+    expect(result == "\n\n喂, 你好, 能听听好吗?", f"多行思考链剥离失败: {result!r}")
+    expect("<think>" not in result and "</think>" not in result, "剥离后仍残留标签")
+    expect("Got it" not in result, "剥离后仍残留推理内容")
+
+
+@check
+def check_think_stripper_no_think() -> None:
+    """无思考链时透明传输，不得截断任何字符"""
+    s = _ThinkStripper()
+    text = "您好，请问有什么可以帮您？"
+    result = s.feed(text) + s.flush()
+    expect(result == text, f"无思考链时被误截: {result!r}")
+
+
+@check
+def check_think_stripper_unclosed() -> None:
+    """思考链未闭合（流中断）：冲刷时丢弃缓冲区，不泄漏半截标签"""
+    s = _ThinkStripper()
+    result = s.feed("Hello <think>reasoning...")
+    result += s.flush()
+    expect(result == "Hello ", f"未闭合思考链泄漏: {result!r}")
+
+
+@check
+def check_think_stripper_in_sse_parse() -> None:
+    """SSE 解析层集成验证：含思考链的 delta.content 经 _push_text 后只产出干净文本"""
+    state = _StreamState()
+    backend = OpenAiHttpBackend(load_config())
+    try:
+        out: List[Any] = []
+        # 模拟两帧 SSE delta：第一帧带 <think> 开头，第二帧带结尾 + 正常文本
+        backend._push_text(out, "<think>reasoning", "content", state)  # noqa: SLF001
+        backend._push_text(out, "</think>\n\n您好", "content", state)  # noqa: SLF001
+        # 冲刷
+        flushed = state.think_stripper.flush()
+        if flushed:
+            out.append(type(out[0])(kind=KIND_TEXT, text=flushed) if out else None)
+        texts = [c.text for c in out if c is not None and c.kind == KIND_TEXT]
+        combined = "".join(texts)
+        expect("<think>" not in combined, f"SSE 解析后仍含思考链标签: {combined!r}")
+        expect("reasoning" not in combined, f"SSE 解析后仍含推理内容: {combined!r}")
+        expect("您好" in combined, f"SSE 解析后正常文本丢失: {combined!r}")
+    finally:
+        try:
+            asyncio.get_event_loop().run_until_complete(backend.close())
+        except RuntimeError:
+            asyncio.new_event_loop().run_until_complete(backend.close())
+
+
+@check
 def check_env_overrides() -> None:
     """环境变量覆盖：docker run / systemd 全靠 ``V3WS_*`` 下发配置，JSON 容器值也必须能解析"""
     overrides = {
@@ -399,8 +707,10 @@ def check_env_overrides() -> None:
         "V3WS_BACKEND__PROVIDER": "mock",
         "V3WS_BACKEND__BASE_URL": "http://10.9.8.7:8091/v1",
         "V3WS_OUTPUT__PACING_ENABLED": "false",
-        "V3WS_MODEL__ALIASES": '{"qwen3-omni-flash-realtime":"qwen3-omni"}',
-        "V3WS_AUTH__API_KEYS": '["sk-a","sk-b"]',
+        "V3WS_BACKEND__TOOLS_ENABLED": "false",
+        "V3WS_MODEL__DEFAULT_MODEL": "qwen3-omni",
+        "V3WS_BACKEND__EXTRA_BODY": '{"chat_template_kwargs":{"enable_thinking":false}}',
+        "V3WS_ANNOUNCE__VERBATIM_PREFIXES": '["系统播报：", "原文朗读："]',
     }
     saved = {key: os.environ.get(key) for key in overrides}
     try:
@@ -410,19 +720,26 @@ def check_env_overrides() -> None:
         expect(cfg.backend.provider == "mock", f"字符串覆盖失败: {cfg.backend.provider!r}")
         expect(cfg.backend.base_url == "http://10.9.8.7:8091/v1", f"URL 覆盖失败: {cfg.backend.base_url!r}")
         expect(cfg.output.pacing_enabled is False, f"布尔覆盖失败: {cfg.output.pacing_enabled!r}")
-        # Java 侧模型名 → 推理侧注册名的映射全靠这个字典，解析不出来就会拿云模型名去请求而 404
-        expect(cfg.model.resolve("qwen3-omni-flash-realtime") == "qwen3-omni",
-               f"JSON 字典覆盖失败: {cfg.model.aliases!r}")
-        expect(cfg.auth.api_keys == ["sk-a", "sk-b"], f"JSON 数组覆盖失败: {cfg.auth.api_keys!r}")
+        expect(cfg.backend.tools_enabled is False, f"工具透传开关覆盖失败: {cfg.backend.tools_enabled!r}")
+        # 客户端模型名一律被忽略：无论 Java 传来什么，resolve() 恒等于 default_model（此处覆盖为 qwen3-omni）
+        expect(cfg.model.default_model == "qwen3-omni", f"字符串覆盖失败: {cfg.model.default_model!r}")
+        expect(cfg.model.resolve("qwen3-omni-flash-realtime") == "qwen3-omni"
+               and cfg.model.resolve("任意未知模型名") == "qwen3-omni",
+               f"resolve 未忽略客户端名: {cfg.model.resolve('qwen3-omni-flash-realtime')!r}")
+        # JSON 字典字段（extra_body）仍须能被环境变量覆盖解析
+        expect(cfg.backend.extra_body == {"chat_template_kwargs": {"enable_thinking": False}},
+               f"JSON 字典覆盖失败: {cfg.backend.extra_body!r}")
+        expect(cfg.announce.verbatim_prefixes == ["系统播报：", "原文朗读："],
+               f"JSON 数组覆盖失败: {cfg.announce.verbatim_prefixes!r}")
 
-        # 非法 JSON 必须报错而不能静默忽略：否则口令配错会退化成「免鉴权」这种更危险的静默降级
-        os.environ["V3WS_AUTH__API_KEYS"] = "sk-a,sk-b"
+        # 非法 JSON 必须报错而不能静默忽略：否则容器型配置写错会被悄悄丢弃、退化成危险的默认值
+        os.environ["V3WS_ANNOUNCE__VERBATIM_PREFIXES"] = "系统播报：,原文朗读："
         try:
             load_config()
         except ValueError:
             pass
         else:
-            raise AssertionError("非法 JSON 的环境变量被静默接受，可能退化为免鉴权")
+            raise AssertionError("非法 JSON 的环境变量被静默接受")
     finally:
         for key, value in saved.items():
             if value is None:

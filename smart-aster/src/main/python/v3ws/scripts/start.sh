@@ -9,9 +9,8 @@
 #   INSTALL_ONLY=1 ./scripts/start.sh      # 只装依赖不启动（内网预热/CI 用）
 #
 # 常用环境变量（等价于改 config/adapter.yaml，优先级更高）：
-#   V3WS_BACKEND__BASE_URL=http://10.0.0.12:8091/v1
-#   V3WS_AUTH__API_KEYS='["sk-intranet-xxx"]'
-#   V3WS_MODEL__ALIASES='{"qwen3-omni-flash-realtime":"qwen3-omni"}'
+#   V3WS_BACKEND__BASE_URL=http://10.0.0.12:8400/v1
+#   V3WS_MODEL__DEFAULT_MODEL=qw3-omni   # 须与推理侧注册名一致；客户端 ?model= 一律被忽略
 # =============================================================================
 set -euo pipefail
 

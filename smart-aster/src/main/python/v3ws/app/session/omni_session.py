@@ -107,20 +107,9 @@ class OmniSession:
         self._tag = f"{state.id}@{remote}" if remote else state.id
 
         self._history = ConversationHistory(cfg.history)
-        self._detector = create_shared_detector(
-            sample_rate=state.input_sample_rate,
-            provider=cfg.vad.provider,
-            threshold=state.turn_detection.threshold,
-            device=cfg.vad.device,
-            energy_threshold=cfg.vad.energy_threshold,
-        )
-        self._turn = TurnDetector(
-            self._detector,
-            state.input_sample_rate,
-            state.turn_detection,
-            min_speech_ms=cfg.vad.min_speech_ms,
-            max_utterance_ms=cfg.vad.max_utterance_ms,
-        )
+        # VAD 检测器与轮次聚合器按上行采样率固化构建；采样率被 session.update 协商改写时
+        # 由 _on_session_update 调 _build_vad 整体重建（详见该方法注释）
+        self._build_vad(state.input_sample_rate)
 
         # ── 队列与任务 ──
         self._audio_queue: asyncio.Queue = asyncio.Queue(maxsize=self.AUDIO_QUEUE_SIZE)
@@ -293,6 +282,30 @@ class OmniSession:
 
     # ─────────────────────────── 上行音频与 VAD ───────────────────────────
 
+    def _build_vad(self, sample_rate: int) -> None:
+        """按给定上行采样率构建（或重建）VAD 检测器与轮次聚合器。
+
+        检测器窗口大小与 TurnDetector 的静音/最短语音/时长换算全部按采样率**固化**，故上行采样率
+        一旦被 session.update 协商改写（电话话路 Omni 系列声明 8000），必须整体重建；否则 8kHz 上行
+        被当 16kHz 处理 → 用户语音变速变调送入模型/ASR、VAD 时间轴压缩一半。检测器实例进程内按
+        (provider, 采样率) 共享，重建只切换缓存引用、不重复加载模型。
+        """
+        self._detector = create_shared_detector(
+            sample_rate=sample_rate,
+            provider=self._cfg.vad.provider,
+            threshold=self._state.turn_detection.threshold,
+            device=self._cfg.vad.device,
+            energy_threshold=self._cfg.vad.energy_threshold,
+        )
+        self._turn = TurnDetector(
+            self._detector,
+            sample_rate,
+            self._state.turn_detection,
+            min_speech_ms=self._cfg.vad.min_speech_ms,
+            max_utterance_ms=self._cfg.vad.max_utterance_ms,
+            barge_in_min_speech_ms=self._cfg.vad.barge_in_min_speech_ms,
+        )
+
     async def _audio_pump(self) -> None:
         """上行音频泵：VAD 推理放线程池执行，避免阻塞事件循环；单泵顺序投喂保证时序正确"""
         loop = asyncio.get_event_loop()
@@ -322,7 +335,8 @@ class OmniSession:
         self._bump_epoch()
         runner.cancel("用户开始说话")
         self._interrupts += 1
-        log.info("[v3ws] %s 用户打断, 已中止响应: respId=%s, 已下发音频≈%dms",
+        # 注意：at_ms 是 VAD 时间轴上用户开口的位置（从会话开始累计），不是已下发音频量
+        log.info("[v3ws] %s 用户打断, 已中止响应: respId=%s, 开口位置≈%dms",
                  self._tag, runner.response_id, at_ms)
 
     def _handle_speech_stopped(self, vad_event: VadEvent) -> None:
@@ -475,7 +489,8 @@ class OmniSession:
             temperature: Optional[float] = _VERBATIM_TEMPERATURE
         else:
             messages = self._history.build(self._state.instructions, directive or None)
-            tools = self._state.chat_tools()
+            # 工具透传开关：禁用时请求体不落任何 tools，推理后端与 mock 均收不到工具定义
+            tools = self._state.chat_tools() if self._cfg.backend.tools_enabled else []
             temperature = None
 
         request = TurnRequest(
@@ -497,8 +512,11 @@ class OmniSession:
             item_id=item_id,
             emit=self._emit,
             audio_epoch=lambda: self._audio_epoch,
+            out_rate=self._state.output_sample_rate,
         )
         self._runner = runner
+        # 响应在途＝机器人正在下发/播放音频，开启打断护栏（回声只可能在此窗口窜入上行）
+        self._turn.set_barge_in_guard(True)
         self._response_seq += 1
         # response.id 缺失会让 SDK 在 onMessage 中 NPE，故必须携带完整 response 对象
         self._emit(events.response_created(events.response_obj(response_id, "in_progress", [], self._state.modalities)))
@@ -524,6 +542,8 @@ class OmniSession:
         finally:
             if self._runner is runner:
                 self._runner = None
+                # 响应收尾（完成/被打断/失败）：关闭护栏，空闲期恢复常规灵敏度
+                self._turn.set_barge_in_guard(False)
             if self._runner_task is asyncio.current_task():
                 self._runner_task = None
 
@@ -653,7 +673,12 @@ class OmniSession:
     async def _on_session_update(self, raw: Dict[str, Any]) -> None:
         session = raw.get("session")
         session = session if isinstance(session, dict) else {}
+        prev_in_rate = self._state.input_sample_rate
         self._state.merge(session, self._cfg.model)
+        if self._state.input_sample_rate != prev_in_rate:
+            # 上行采样率被协商改写：VAD 窗口/静音/时长换算按率固化，必须整体重建（详见 _build_vad）。
+            # session.update 先于任何上行音频到达（Java 收到 session.updated 才开始送音频），重建无竞态。
+            self._build_vad(self._state.input_sample_rate)
         self._turn.update_params(self._state.turn_detection)
         transcription = session.get("input_audio_transcription")
         if isinstance(transcription, dict) and transcription.get("model"):

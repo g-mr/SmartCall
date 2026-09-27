@@ -73,17 +73,15 @@ public class BailianRealtimeOmniV3Session implements RealtimeModelSession {
         this.config = config;
         this.listener = listener;
 
-        // 自定义 WebSocket 地址覆盖 SDK 全局 URL
-        if (Fc.isNotBlank(config.getUrl())) {
-            OmniRealtimeParam.baseWebsocketApiUrl = config.getUrl();
-            log.info("[Bailian-OmniV3] 使用自定义 WebSocket 地址: {}", config.getUrl());
-        }
-
+        // 自定义 WebSocket 地址仅通过 builder 注入 per-instance 的 OmniRealtimeParam.url，
         OmniRealtimeParam param = OmniRealtimeParam.builder()
                 .model(config.getModel())
                 .apikey(config.getApiKey())
                 .url(Fc.isNotBlank(config.getUrl()) ? config.getUrl() : null)
                 .build();
+        if (Fc.isNotBlank(config.getUrl())) {
+            log.info("[Bailian-OmniV3] 使用自定义 WebSocket 地址: {}", config.getUrl());
+        }
 
         this.conversation = new OmniRealtimeConversation(param, new OmniRealtimeCallback() {
             @Override

@@ -60,10 +60,13 @@ spring:
   ai:
     dashscope: # 通义千问
       api-key: ${DASHSCOPE_API_KEY:}
+      # base-url 只填到 /v1（或 /compatible-mode/v1）为止，框架会自动追加 completions-path(/chat/completions)。
+      # 切勿写成 .../v1/chat/completions，否则最终 URL 会翻倍成 .../v1/chat/completions/chat/completions → 404 {"detail":"Not Found"}。
+      # 内网私有化示例：base-url: http://<内网LLM地址>:<端口>/v1
 #      base-url: https://dashscope.aliyuncs.com/compatible-mode/v1
       chat:
         options:
-          model: ${DEEPSEEK_MODEL:qwen3.5-plus}
+          model: ${DASHSCOPE_MODEL:qwen3.8-flash}
           multiModel: true
 #      sdk:
 #        api-key: xxxxxxxxxxxxxxxxxxxxxx
@@ -78,7 +81,7 @@ spring:
       base-url: https://dashscope.aliyuncs.com/compatible-mode/v1
       chat:
         options:
-          model: ${DEEPSEEK_MODEL:deepseek-r1-distill-qwen-32b}
+          model: ${DEEPSEEK_MODEL:deepseek-v4-pro}
 
 
 #feign配置
@@ -200,6 +203,11 @@ jpower:
 #    #XSS不过滤得接口路径，支持通配符模式
 #    excludes:
 #      - /html/**
+  redis:
+    log: false
+  mybatis:
+    sql:
+      print: false
   auth:
     skipUrl:
       - /home/**
@@ -264,7 +272,7 @@ asterisk:
   transport: transport-udp
   media:
     stream:
-      host: ${ASTERISK_MEDIA_HOST:127.0.0.1}    # Asterisk 可访问的本服务地址（跨机部署必配）
+      host: ${ASTERISK_MEDIA_HOST:host.docker.internal}    # Asterisk 可访问的本服务地址（跨机部署必配）
       port: ${ASTERISK_MEDIA_HOST:8091}             # 监听端口
       connect-timeout: 5000  # 会话建立超时(ms)
   ami:

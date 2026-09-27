@@ -45,6 +45,9 @@ class ResponseOutcome:
     tool_calls: List[ToolCallRecord] = field(default_factory=list)
     audio_bytes: int = 0
     audio_chunks: int = 0
+    # ── 音频诊断（临时排查偶发音频异常用）──
+    resample_chunks: int = 0    # 本轮触发重采样的音频块数（>0 即意味着后端采样率与协议不一致）
+    resample_src_rates: set = field(default_factory=set)  # 出现过的后端采样率集合
     usage: Optional[Dict[str, Any]] = None
     finish_reason: Optional[str] = None
     error: Optional[str] = None
@@ -72,6 +75,7 @@ class ResponseRunner:
         item_id: str,
         emit: Callable[[Dict[str, Any], Optional[int]], None],
         audio_epoch: Callable[[], int],
+        out_rate: Optional[int] = None,
     ) -> None:
         self._cfg = cfg
         self._backend = backend
@@ -83,7 +87,10 @@ class ResponseRunner:
         self._emit = emit
         self._audio_epoch = audio_epoch
 
-        self._out_rate = cfg.model.output_sample_rate
+        # 下行目标采样率：优先用会话按 Java session.update 协商出的 output_sample_rate
+        # （电话直连话路为 8000，Omni V3 话路为 24000），缺省回退全局配置。后端音频块携带的
+        # 是上游真实源采样率（如 24000），与此目标不一致时 _consume 会重采样对齐，杜绝“厚重且缓慢”。
+        self._out_rate = out_rate or cfg.model.output_sample_rate
         self._chunk_bytes = max(audio_util.SAMPLE_WIDTH, audio_util.bytes_for_ms(cfg.output.delta_chunk_ms, self._out_rate))
         self._stall_timeout = max(5.0, cfg.backend.timeout_s)
         self._stop = asyncio.Event()
@@ -151,6 +158,16 @@ class ResponseRunner:
                 await producer
         outcome.tool_calls = self._collect_tool_calls()
         outcome.elapsed_ms = int((time.perf_counter() - started) * 1000)
+        # ── 诊断：本轮重采样全景（与 openai_http 的「轮次音频全景」日志对齐 reqId/respId 一起看）──
+        #   resample_chunks >0 意味着后端回音频的采样率与协议约定的 24kHz 不一致；
+        #   若集合中同时存在多个 rate（例如 {22050, 24000}），则同一轮内部分块重采样、
+        #   部分块不重采样，拼接后听感忽快忽慢/音调异常。
+        if outcome.resample_chunks:
+            log.info(
+                "[v3ws][diag] 本轮重采样: respId=%s, 重采样块=%d/%d, 后端采样率集合=%s, 目标=%dHz",
+                self._response_id, outcome.resample_chunks, outcome.audio_chunks,
+                sorted(outcome.resample_src_rates), self._out_rate,
+            )
         return outcome
 
     async def _pump(self, queue: asyncio.Queue) -> None:
@@ -182,6 +199,9 @@ class ResponseRunner:
                     self._warned_resample = True
                     log.warning("[v3ws] 后端音频采样率(%dHz)与协议约定(%dHz)不一致, 已启用重采样; 请核对推理服务配置",
                                 rate, self._out_rate)
+                # 诊断：计数与采集后端采样率集合，轮末一次性 INFO 输出，避免逐帧刷屏
+                outcome.resample_chunks += 1
+                outcome.resample_src_rates.add(rate)
                 pcm = audio_util.resample(pcm, rate, self._out_rate)
             if outcome.first_audio_ms < 0:
                 outcome.first_audio_ms = int((time.perf_counter() - started) * 1000)

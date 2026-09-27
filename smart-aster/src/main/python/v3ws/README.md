@@ -5,9 +5,9 @@
 `BailianRealtimeOmniV3Adapter` / `BailianRealtimeOmniV3Session` **零代码改动**即可从
 公有云百炼切换到内网模型，并完整保留电话场景的全部实时能力。
 
-> 一句话：**这是一个纯 CPU 的轻量 WS 协议中间件。Java 侧只改智能体的 `url`
-> （和可选的 `api_key`），其余全部不动；模型侧也无需任何改动——它只要在内网提供
-> 一个 OpenAI 兼容的 HTTP 端点即可。**
+> 一句话：**这是一个纯 CPU 的轻量 WS 协议中间件。Java 侧只改智能体的 `url`，
+> 其余全部不动；模型侧也无需任何改动——它只要在内网提供一个 OpenAI 兼容的
+> HTTP 端点即可。适配层定位可信内网、不做客户端接入鉴权。**
 
 > Qwen3-Omni 是端对端多模态模型，**原生自带 ASR 与 TTS**，因此本适配层不引入任何
 > 外部语音组件；用户语音转写直接复用同一个内网 Omni 模型完成（`asr.provider=omni`）。
@@ -57,7 +57,7 @@ HTTP 接口"翻译"成 Java 侧期待的双向实时协议。
 **握手方式**（DashScope Java SDK 的固定行为，适配层完全照做）：
 
 - 地址 = `智能体.url` + `"?model="` + `智能体.model`
-- 请求头 `Authorization: Bearer <智能体.api_key>`
+- 请求头 `Authorization: Bearer <智能体.api_key>`：Java SDK 总会带上，但**适配层不校验、原样忽略**（定位可信内网、免鉴权）
 - **不携带** `Sec-WebSocket-Protocol`
 
 ---
@@ -70,7 +70,7 @@ v3ws/
 │   ├── __main__.py            # 进程入口：参数解析、日志、uvicorn 启动
 │   ├── config.py              # 配置模型 + YAML/环境变量三级加载
 │   ├── audio.py               # PCM 工具：重采样、WAV 打包/解包、Base64、声道降混
-│   ├── server.py              # Starlette 应用、WS 握手鉴权、并发闸门、会话管理
+│   ├── server.py              # Starlette 应用、WS 握手（内网免鉴权）、并发闸门、会话管理
 │   ├── protocol/
 │   │   ├── events.py          # 事件常量与构造器（严格对齐 Java dispatch）
 │   │   └── session_model.py   # 会话状态、turn_detection、tools 格式转换
@@ -142,7 +142,7 @@ bash scripts/start.sh --mock            # 首次会自动建 .venv 并安装依�
 - **内网运行机（离线）**：`docker load` 导入 tar，再由 `run-image.sh`（内部即
   `docker compose up -d`）拉起服务。
 
-所有现场参数（后端地址、口令、模型名映射等）集中在内网机的 `.env`，改配置不动编排文件。
+所有现场参数（后端地址、上游密钥、模型名映射等）集中在内网机的 `.env`，改配置不动编排文件。
 **全程不涉及模型侧**——内网只需已有一个可访问的 Omni HTTP 端点。
 
 ### 5.1 前提
@@ -189,7 +189,7 @@ scp -r scripts user@10.0.0.11:/opt/v3ws/
 ```bash
 cd /opt/v3ws
 cp .env.example .env       # 由模板生成现场配置
-vi .env                    # 至少填 BACKEND_URL / API_KEY / SERVED_MODEL
+vi .env                    # 至少填 BACKEND_URL / SERVED_MODEL（连云端点再填 BACKEND_API_KEY）
 chmod +x scripts/*.sh
 ./scripts/run-image.sh --load v3ws-adapter-1.0.0.tar   # docker load 导入 + docker compose up -d
 ```
@@ -211,9 +211,9 @@ docker compose --env-file .env up -d
 docker compose ps                    # STATUS 应为 Up (healthy)
 docker compose logs -f adapter       # 应看到「监听 ws://0.0.0.0:8090/...」
 curl http://10.0.0.11:8090/healthz   # backend_alive=true 说明已连通内网 Omni 端点
-# 协议探针（镜像内自带 tests/）：
+# 协议探针（镜像内自带 tests/）：适配层内网免鉴权，无需 --api-key
 docker compose exec adapter python tests/java_sdk_probe.py \
-    --url ws://127.0.0.1:8090/api-ws/v1/realtime --api-key <API_KEY> \
+    --url ws://127.0.0.1:8090/api-ws/v1/realtime \
     --seconds 25 --speak "感谢您的来电，再见。" --interrupt
 ```
 
@@ -227,9 +227,9 @@ docker compose exec adapter python tests/java_sdk_probe.py \
 | `.env` 变量 | 映射到容器内 | 默认 | 说明 |
 | --- | --- | --- | --- |
 | `BACKEND_URL` | `V3WS_BACKEND__BASE_URL` | 无（**必填**） | 内网 Omni HTTP 端点，如 `http://10.0.0.12:8091/v1` |
-| `BACKEND_API_KEY` | `V3WS_BACKEND__API_KEY` | `EMPTY` | 后端自身鉴权；多数自部署端点不校验 |
-| `API_KEY` | `V3WS_AUTH__API_KEYS` | 弱口令（**生产必改**） | 握手口令，须与 Java 智能体 `api_key` 一致 |
-| `SERVED_MODEL` | `V3WS_MODEL__DEFAULT_MODEL` 与 `__ALIASES` | `qwen3-omni` | 内网注册模型名；自动映射 Java 固定的两个云模型名 |
+| `BACKEND_API_KEY` | `V3WS_BACKEND__API_KEY` | `EMPTY` | **适配层→上游模型**的鉴权 key；自部署端点通常免校验留 `EMPTY`，连百炼等云端点必须填真实 Key，否则上游 401 |
+| `SERVED_MODEL` | `V3WS_MODEL__DEFAULT_MODEL` | `qwen3-omni` | 上游注册模型名；适配层一律用它请求上游，忽略客户端握手传来的 `?model=` |
+| `TOOLS_ENABLED` | `V3WS_BACKEND__TOOLS_ENABLED` | `true` | 工具透传开关：`false` 时不向模型发送任何工具参数（降级普通对话）；`true` 时推理服务须加 `--enable-auto-tool-choice --tool-call-parser` |
 | `HOST_PORT` | 宿主机端口映射 | `8090` | 对外 WS 端口，Java `url` 用它 |
 | `MAX_SESSIONS` | `V3WS_SERVER__MAX_SESSIONS` | `32` | 并发闸门，超限以 `1013` 拒绝握手 |
 | `IMAGE` / `TAG` | 镜像名与标签 | `smartcall/v3ws-adapter` / `1.0.0` | 须与 `build-image.sh` 产出一致 |
@@ -237,7 +237,7 @@ docker compose exec adapter python tests/java_sdk_probe.py \
 
 > 需调 VAD / 历史 / 输出等高级项时，把本地 `config/adapter.yaml` 挂进容器覆盖镜像内默认
 > （取消 `docker-compose.yml` 里 `volumes` 段注释即可）；`V3WS_*` 环境变量优先级高于该文件。
-> ⚠ `.env` 含口令，已在 `.gitignore` 忽略，**切勿提交**；模板 `.env.example` 可提交。
+> ⚠ `.env` 含上游密钥（`BACKEND_API_KEY`），已在 `.gitignore` 忽略，**切勿提交**；模板 `.env.example` 只放占位符，可提交。
 
 ### 5.6 备选：裸机 / 虚拟机 + systemd
 
@@ -249,12 +249,11 @@ sudo useradd --system --home-dir /opt/smartcall/v3ws --shell /usr/sbin/nologin v
 sudo chown -R v3ws:v3ws /opt/smartcall/v3ws
 sudo -u v3ws bash /opt/smartcall/v3ws/scripts/start.sh --install-only   # 建 venv + 装依赖
 
-# 现场参数（后端地址、口令、别名映射）写这里，改配置不必动单元文件
+# 现场参数（后端地址、上游模型名）写这里，改配置不必动单元文件
 sudo mkdir -p /etc/smartcall
 sudo tee /etc/smartcall/v3ws.env <<'EOF'
 V3WS_BACKEND__BASE_URL=http://10.0.0.12:8091/v1
-V3WS_AUTH__API_KEYS=["sk-intranet-please-change-me"]
-V3WS_MODEL__ALIASES={"qwen3-omni-flash-realtime":"<SERVED_MODEL>","qwen-omni-turbo-realtime":"<SERVED_MODEL>"}
+V3WS_MODEL__DEFAULT_MODEL=<上游注册的模型名>
 EOF
 
 sudo cp /opt/smartcall/v3ws/scripts/v3ws.service /etc/systemd/system/
@@ -268,7 +267,14 @@ journalctl -u v3ws -f
 > ⚠ `requirements.txt` **首行的 `# -*- coding: utf-8 -*-` 不可删除**：中文 / GBK
 > locale 下 pip 按本地编码解码该文件，缺少这个 PEP 263 声明会直接 `UnicodeDecodeError`。
 
-### 5.7 经 Nginx 反向代理
+### 5.7 经 Nginx 反向代理（公网暴露的安全边界在这里，不在适配层）
+
+**适配层定位可信内网、不做任何客户端接入鉴权**（`Authorization` 头原样忽略），因此
+**严禁直接暴露到公网**。若确需公网访问，必须由前置的 Nginx / WAF 承担全部安全职责：
+
+- **TLS 终止**：对外提供 `wss://`，证书在 Nginx 侧终结，适配层内部仍走明文 `ws://`；
+- **访问控制**：来源 IP 白名单 / mTLS 客户端证书 / OAuth2-Proxy 等，身份校验在此层完成；
+- **限流与防护**：连接数限速、`limit_req`、WAF 规则，抵御滥用与攻击。
 
 WebSocket 必须显式升级，且超时要放到通话时长以上：
 
@@ -278,10 +284,11 @@ location /api-ws/v1/realtime {
     proxy_http_version 1.1;
     proxy_set_header Upgrade    $http_upgrade;
     proxy_set_header Connection "upgrade";
-    proxy_set_header Authorization $http_authorization;   # Bearer 口令必须透传
     proxy_read_timeout 3600s;                             # 默认 60s 会掐断长通话
     proxy_send_timeout 3600s;
     proxy_buffering off;                                  # 缓冲会累积音频分片、放大延迟
+    # 访问控制在此层实现（示例：仅放行可信来源），适配层自身不校验身份
+    # allow 10.0.0.0/8; deny all;
 }
 ```
 
@@ -300,7 +307,7 @@ location /api-ws/v1/realtime {
 | `provider` | `dashscope` | **`dashscope` 保持不变** | 路由到 `BailianRealtimeOmniV3Adapter` 的键 |
 | `model` | `qwen3-omni-flash-realtime` | **保持不变** | `supports()` 只认这个名字（见下） |
 | `url` | 空（走厂商默认地址） | `ws://<内网IP>:8090/api-ws/v1/realtime` | 唯一必改项 |
-| `api_key` | 百炼 API Key | 内网口令（对应 `auth.api_keys`） | 适配层开了鉴权时必填 |
+| `api_key` | 百炼 API Key | 任意值 / 留空均可 | 适配层内网免鉴权、不校验该头；Java SDK 仍会带 `Authorization`，被原样忽略 |
 | `voice` / `instructions` / `greeting` / `turn_detection_threshold` / `silence_duration_ms` / `tools` | — | **全部保持不变** | 适配层逐项支持 |
 
 `BailianRealtimeOmniV3Adapter.supports()` 是**精确小写匹配**，只认这两个名字：
@@ -310,9 +317,9 @@ static final Set<String> OMNI_MODELS = Set.of(
         "qwen3-omni-flash-realtime", "qwen-omni-turbo-realtime");
 ```
 
-所以 Java 侧的 `model` **不能**改成内网的真实模型名——真正的模型名映射由适配层的
-`model.aliases` 完成：握手时收到 `?model=qwen3-omni-flash-realtime`，适配层解析为
-内网注册的模型名（`<SERVED_MODEL>`）再发给推理服务。
+所以 Java 侧的 `model` 保持云模型名即可、**无需**改成内网真实模型名——适配层是内网模型的
+统一入口：握手时无论收到 `?model=` 是什么，请求上游时都**一律改用** `model.default_model`
+（部署侧即 `.env` 的 `SERVED_MODEL`）；客户端传来的模型名只用于日志留痕，不参与上游请求。
 
 ### 6.2 SQL 示例
 
@@ -320,7 +327,7 @@ static final Set<String> OMNI_MODELS = Set.of(
 -- 单个智能体切到内网
 UPDATE call_agent
 SET url     = 'ws://10.0.0.11:8090/api-ws/v1/realtime',
-    api_key = 'sk-intranet-please-change-me'
+    api_key = 'ignored-by-adapter'   -- 适配层内网免鉴权，此值仅占位、不被校验
 WHERE id = 123456789 AND delete_time = 0;
 
 -- 灰度：先建一个内网智能体副本，与云上版本并存，按呼出路由分流
@@ -328,7 +335,7 @@ INSERT INTO call_agent (id, name, provider, model, voice, api_key, url, greeting
                         instructions, turn_detection_threshold, silence_duration_ms,
                         status, create_user, tenant_code)
 SELECT 987654321, CONCAT(name, '-内网'), provider, model, voice,
-       'sk-intranet-please-change-me',
+       'ignored-by-adapter',   -- 适配层内网免鉴权，此值仅占位、不被校验
        'ws://10.0.0.11:8090/api-ws/v1/realtime',
        greeting, instructions, turn_detection_threshold, silence_duration_ms,
        status, create_user, tenant_code
@@ -365,8 +372,7 @@ config/adapter.yaml  <  V3WS_* 环境变量  <  命令行参数（--host/--port/
 ```bash
 V3WS_SERVER__PORT=8090
 V3WS_BACKEND__BASE_URL=http://10.0.0.12:8091/v1
-V3WS_AUTH__API_KEYS=["sk-intranet-xxx"]
-V3WS_MODEL__ALIASES={"qwen3-omni-flash-realtime":"<SERVED_MODEL>"}
+V3WS_MODEL__DEFAULT_MODEL=Qwen/Qwen3-Omni-30B-A3B-Instruct
 ```
 
 查看最终生效配置（密钥自动脱敏）：
@@ -382,16 +388,15 @@ python -m app --config config/adapter.yaml --print-config
 | `server.path` | `/api-ws/v1/realtime` | 百炼官方路径，Java 侧 url 直接填到这个路径 |
 | `server.max_sessions` | `32` | 并发闸门，超限以 `1013 Try Again Later` 拒绝握手 |
 | `server.session_idle_timeout_s` | `900` | 无任何上行事件的空闲回收；通话中音频持续上送不会触发 |
-| `auth.api_keys` | `[]` | 留空=内网免鉴权（会告警）。**生产必须配** |
-| `model.aliases` | 两个云模型名 → 内网注册名 | Java 模型名到推理侧注册名的映射 |
+| `model.default_model` | `Qwen/Qwen3-Omni-30B-A3B-Instruct` | 上游模型名；适配层一律用它请求上游、忽略客户端 `?model=`（部署侧由 `SERVED_MODEL` 注入）|
 | `model.input_sample_rate` | `16000` | **不可改**，Java 侧硬编码 |
 | `model.output_sample_rate` | `24000` | **不可改**，Java 侧硬编码 |
 | `backend.provider` | `openai_http` | `mock` 用于无模型联调 |
 | `backend.base_url` | `http://127.0.0.1:8091/v1` | 指向内网 Omni HTTP 端点 |
 | `backend.max_concurrent_requests` | `32` | 单后端并发上限，超出的会话在适配层内排队而非打爆推理侧 |
-| `backend.audio_param` | `false` | 见[第 11 节](#11-后端-http-响应解析注意事项) |
-| `backend.audio_input_style` | `audio_url` | 同上 |
+| `backend.audio_input_style` | `audio_url` | 音频入参风格：`audio_url`(自部署 vLLM-Omni) / `input_audio`(OpenAI 原生) / `dashscope`(百炼)；同上 |
 | `backend.extra_body` | `{}` | 透传框架自定义字段，如 `chat_template_kwargs:{enable_thinking:false}` 降首包延迟 |
+| `backend.tools_enabled` | `true` | 是否透传客户端注册的 tools；`false` 时请求体不落任何工具参数（部署侧即 `.env` 的 `TOOLS_ENABLED`） |
 | `vad.provider` | `auto` | `auto` 按 silero → webrtc → energy 探测 |
 | `vad.min_speech_ms` | `250` | 短于此时长的语音段按噪声丢弃，抑制咳嗽/敲击误打断 |
 | `asr.provider` | `omni` | 复用内网 Omni 模型转写（端对端能力，无外部依赖）；`none` 关闭 |
@@ -512,11 +517,11 @@ python tests/mock_smoke.py voice      # 只跑名字含 voice 的场景
 ```bash
 # 合成语音跑 25 秒
 python tests/java_sdk_probe.py --url ws://10.0.0.11:8090/api-ws/v1/realtime \
-    --api-key sk-intranet-xxx --seconds 25
+    --seconds 25
 
 # 用真实录音 + 验证播报与打断
 python tests/java_sdk_probe.py --url ws://10.0.0.11:8090/api-ws/v1/realtime \
-    --api-key sk-intranet-xxx --audio ./user.wav --speak "感谢您的来电，再见。" --interrupt
+    --audio ./user.wav --speak "感谢您的来电，再见。" --interrupt
 ```
 
 探针逐事件打印时间轴，并输出**协议一致性报告**：事件计数、`created`/`done` 配对、
@@ -547,13 +552,18 @@ python tests/java_sdk_probe.py --url ws://10.0.0.11:8090/api-ws/v1/realtime \
    流式分片下只有首片带头，后续分片不是 RIFF 而原样返回，因此对分片流天然安全；
    块长字段在流式写入时常为 0 或 `0xFFFFFFFF`，故不用 `wave` 模块。
 
-4. **用户音频入参风格。** 多数 Omni 部署用 `audio_url` + `data:audio/wav;base64,...`，
-   而非 OpenAI 原生的 `input_audio`。
-   → 默认 `backend.audio_input_style: audio_url`；内网端点确认支持 `input_audio` 时可改回。
+4. **用户音频入参风格因上游而异，选错直接被 400 拒。** `backend.audio_input_style` 三选一：
+   - `audio_url`（默认）：自部署 vLLM-Omni 的 data-url `{"type":"audio_url","audio_url":{"url":"data:audio/wav;base64,..."}}`；
+   - `input_audio`：OpenAI 原生，`data` 为**裸** wav-base64；
+   - `dashscope`：**阿里云百炼(DashScope)兼容模式**，`type` 必须是 `input_audio`（百炼不认 `audio_url`），
+     且 `data` 必须带**空 MIME** 前缀 `data:;base64,<wav-base64>`。
+   → 连百炼必须 `dashscope`，否则上游报
+   `400 Invalid value: audio_url. Supported values are: 'text','image_url','video_url' and 'video'.`
 
-5. **`audio:{voice,format}` 参数未必被接受。** 未识别字段有被请求体校验直接 400 的风险。
-   → 默认 `backend.audio_param: false`。确认内网端点支持后再置 `true`，
-   或通过 `backend.extra_body` 下发框架自定义的音色字段。
+5. **`audio:{voice,format,language}` 合成参数在每个 `wants_audio` 轮次无条件注入。** `_build_payload` 固定下发
+   `audio:{voice:<session.update 的 voice，空则回退 model.voice>, format:"wav", language:"zh"}`，不再有
+   `audio_param`/`audio_format` 开关。⚠ 若上游自部署端点对未识别的 `audio` 字段严格校验，可能被请求体校验直接 400，
+   首轮上线请留意适配层日志；音色与语言亦经顶层 `additional_information:{speaker,language}` 透传（CustomVoice）。
 
 6. **音色。** Qwen3-Omni 内置音色：`Chelsie` / `Ethan` / `Nofish` / `Jennifer` / `Ryan` /
    `Katerina` / `Elias` / `Jada` / `Dylan`。`session.update` 的 `voice` 会覆盖 `model.voice`；
@@ -562,16 +572,35 @@ python tests/java_sdk_probe.py --url ws://10.0.0.11:8090/api-ws/v1/realtime \
 首次接入新的内网端点时，建议先 `--print-config` 确认参数，再用 `java_sdk_probe.py` 跑一遍，
 最后才放真实话务。
 
+### 对接阿里云百炼（DashScope）兼容模式的组合参数
+
+若 `backend.base_url` 指向百炼（公有云 `https://dashscope.aliyuncs.com/compatible-mode/v1`，
+或专属实例 `https://<实例ID>.<地域>.maas.aliyuncs.com/compatible-mode/v1`），下列参数**必须成套设置**，缺一即报错或没声音：
+
+| 参数 | 百炼取值 | 自部署 vLLM-Omni 默认 | 漏配的后果 |
+| --- | --- | --- | --- |
+| `backend.audio_input_style` | `dashscope` | `audio_url` | `400 Invalid value: audio_url` |
+| `backend.api_key` | 真实百炼 API Key | `EMPTY` | `401 Invalid API-key` |
+| `model.default_model`（`SERVED_MODEL`）| `qwen3-omni-flash` 等百炼模型名 | 推理侧注册名 | 模型不存在 |
+
+`stream=true`、`modalities:["text","audio"]` 与 `audio:{voice,format:"wav",language:"zh"}` 合成参数均由适配层固定下发，无需配置。
+经 docker compose 部署时，在 `.env` 设 `AUDIO_INPUT_STYLE=dashscope` 即可（合成参数已固定下发，无需再配）；
+其中 `dashscope` 是**镜像内代码分支**，务必先 `scripts/build-image.sh` 重建镜像再 `up -d`。
+
+> 生产环境若可直接用百炼 Realtime WebSocket，Java 侧原生即支持，无需经本适配层中转（少一跳、更低延迟）；
+> 本适配层的价值在于把 Java 的百炼 Realtime 协议对接到**内网自部署**的 OpenAI 兼容 Omni 端点。
+
 ---
 
 ## 12. 排障
 
 | 现象 | 排查方向 |
 | --- | --- |
-| Java 侧连不上 / 握手 403 | ① `url` 是否填到 `/api-ws/v1/realtime`；② `auth.api_keys` 是否与智能体 `api_key` 一致（适配层日志会打印 `***` 尾 4 位）；③ Nginx 是否透传了 `Authorization` 与 `Upgrade` |
+| Java 侧连不上 / 握手 403 | ① `url` 是否填到 `/api-ws/v1/realtime`；② 适配层内网免鉴权、不会因口令返回 403，若见 403 多半来自**前置 Nginx / WAF** 的访问控制；③ Nginx 是否正确透传了 `Upgrade` / `Connection` 头 |
 | 握手被拒 `1013` | 并发已达 `server.max_sessions` 上限；查推理侧实际承载能力后调整，或扩容 |
-| 接通后完全无声 | ① `curl <base_url>/models` 确认内网端点存活且注册名与 `model.aliases` 目标一致；② `GET /healthz` 看 `backend_alive`；③ 适配层日志搜 `response.done` 的 `status=failed` 与错误详情 |
+| 接通后完全无声 | ① `curl <base_url>/models` 确认内网端点存活且注册名与 `model.default_model`（`SERVED_MODEL`）一致；② `GET /healthz` 看 `backend_alive`；③ 适配层日志搜 `response.done` 的 `status=failed` 与错误详情 |
 | 有文字没声音 | 十有八九是内网端点把音频放在别的字段；用 `java_sdk_probe.py` 看是否收到 `audio.delta`，再对照[第 11 节](#11-后端-http-响应解析注意事项) |
+| `400 Invalid value: audio_url` | 上游是阿里云百炼：`backend.audio_input_style` 必须为 `dashscope`（百炼只认 `input_audio` 且 `data` 带 `data:;base64,` 前缀）；改后须**重建镜像**，详见[第 11 节](#11-后端-http-响应解析注意事项) |
 | 开头一声爆音 | 下行混进了 WAV 头。确认 `audio.wav_unwrap` 生效（探针会直接报"audio.delta 含 WAV 头"） |
 | 打断不生效 | ① `vad.provider` 是否落到了 `energy`（日志有降级告警）；② `turn_detection.interrupt_response` 是否为 `true`；③ 电话线路噪声是否让 VAD 一直判定为有语音 |
 | 频繁误打断 | 调高 `vad.threshold`、增大 `vad.min_speech_ms`；嘈杂线路建议上 `silero` |
@@ -620,5 +649,9 @@ curl http://<IP>:8090/healthz   # 会话统计 + backend_alive；后端不可用
   仅在 `asr.provider=none` 时才建议开启。
 - 适配层不实现 `semantic_vad`（`model_params.turnDetectionType`）；
   Java 侧下发该值时会回退到 `server_vad` 语义。
+- **安全定位**：适配层是**可信内网的纯协议转换层**——不做客户端接入鉴权、不校验
+  `Authorization` 头、不承担 TLS，只专注百炼 Omni Realtime V3 协议的透传与音频流处理。
+  **严禁直接暴露公网**；如需公网访问，必须前置 Nginx / WAF 完成 TLS 终止（`wss://`）、
+  访问控制与限流（见第 5.7 节），安全边界在前置层而非适配层自身。
 - 本目录位于 `smart-aster/src/main/python/`，**不参与 Maven 构建**，是独立部署的
   Python 服务；`smart-aster` 的 jar 里不会包含它。

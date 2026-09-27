@@ -7,7 +7,7 @@
 #   ② docker compose up -d 拉起适配层（读 docker-compose.yml + .env）
 #
 # 用法：
-#   cp .env.example .env && vi .env                             # 填 BACKEND_URL / API_KEY / SERVED_MODEL
+#   cp .env.example .env && vi .env                             # 填 BACKEND_URL / SERVED_MODEL
 #   ./scripts/run-image.sh --load dist/v3ws-adapter-1.0.0.tar   # 导入镜像并启动
 #   ./scripts/run-image.sh                                      # 镜像已在时，直接启动
 #   ./scripts/run-image.sh --dry-run                            # 只渲染最终配置，不启动
@@ -44,7 +44,7 @@ usage() {
   --dry-run           只渲染最终 compose 配置（docker compose config），不启动
   -h, --help          显示本帮助
 
-配置请写进 .env（BACKEND_URL / API_KEY / SERVED_MODEL / HOST_PORT 等）；本脚本不再
+配置请写进 .env（BACKEND_URL / SERVED_MODEL / HOST_PORT 等）；本脚本不再
 用命令行逐个传参，以与 docker-compose.yml 保持一致的单一配置源。
 EOF
 }
@@ -101,7 +101,7 @@ if [[ "$ACTION" == "up" || "$ACTION" == "restart" || "$DRY_RUN" == "1" ]]; then
         if [[ -f ".env.example" ]]; then
             cp .env.example "$ENV_FILE"
             echo "[run] 已从 .env.example 生成 ${ENV_FILE}。" >&2
-            echo "[run] 请编辑其中的 BACKEND_URL / API_KEY / SERVED_MODEL 后，重新执行本脚本。" >&2
+            echo "[run] 请编辑其中的 BACKEND_URL / SERVED_MODEL 后，重新执行本脚本。" >&2
             exit 1
         fi
         echo "[run] 未找到 ${ENV_FILE}，且无 .env.example 模板可复制" >&2

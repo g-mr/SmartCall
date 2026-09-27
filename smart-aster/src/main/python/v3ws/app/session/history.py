@@ -22,6 +22,11 @@ log = logging.getLogger("v3ws.history")
 # 内部标记键，构建请求前必须剥离
 PRIVATE_KEYS = ("_transcript", "_has_audio")
 
+# assistant 文本入历史的字符上限。正常口语回复不过数百字，远超该阈值几乎必然是
+# Base64 音频/脏数据误入文本载体（如上游漏发 modality），一旦入历史会让下一轮 prompt
+# token 呈数量级膨胀并撑爆模型上下文上限（实测 65536）导致 400、会话终止，故直接丢弃兜底。
+_MAX_ASSISTANT_TEXT_CHARS = 4000
+
 
 @dataclass
 class ToolCallRecord:
@@ -70,8 +75,15 @@ class ConversationHistory:
         return ""
 
     def add_assistant_text(self, text: str) -> None:
-        if text and text.strip():
-            self._messages.append({"role": "assistant", "content": text.strip()})
+        if not (text and text.strip()):
+            return
+        cleaned = text.strip()
+        # 防御性上限：异常超长文本（疑似 Base64 音频/脏数据）不入历史，避免污染上下文致 token 超限
+        if len(cleaned) > _MAX_ASSISTANT_TEXT_CHARS:
+            log.warning("[v3ws] assistant 文本异常超长(%d字 > %d), 疑似音频/脏数据误入, 已丢弃不入历史以护上下文",
+                        len(cleaned), _MAX_ASSISTANT_TEXT_CHARS)
+            return
+        self._messages.append({"role": "assistant", "content": cleaned})
 
     def add_assistant_tool_calls(self, calls: List[ToolCallRecord]) -> None:
         if not calls:
