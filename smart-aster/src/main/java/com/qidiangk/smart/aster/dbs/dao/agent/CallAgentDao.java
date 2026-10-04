@@ -3,6 +3,7 @@ package com.qidiangk.smart.aster.dbs.dao.agent;
 import cn.hutool.core.util.StrUtil;
 import com.qidiangk.smart.aster.dbs.dao.agent.mapper.AgentMapper;
 import com.qidiangk.smart.aster.dbs.entity.agent.AgentDO;
+import com.qidiangk.smart.aster.dbs.entity.model.ModelDO;
 import com.qidiangk.smart.aster.pojo.SelectVO;
 import com.qidiangk.smart.aster.pojo.vo.agent.DialogueAgentListVO;
 import com.qidiangk.smart.common.enums.YN01Enum;
@@ -20,6 +21,7 @@ import java.util.List;
 import java.util.Map;
 
 import static com.qidiangk.smart.aster.dbs.entity.agent.table.AgentDOTableDef.AGENT_DO;
+import static com.qidiangk.smart.aster.dbs.entity.model.table.ModelDOTableDef.MODEL_DO;
 
 /**
  * 智能体对话机器人 Dao
@@ -60,11 +62,12 @@ public class CallAgentDao extends JpowerServiceImpl<AgentMapper, AgentDO> implem
                                 AGENT_DO.NAME.as(DialogueAgentListVO::getName),
                                 AGENT_DO.PROVIDER.as(DialogueAgentListVO::getProvider),
                                 AGENT_DO.DESCRIPTION.as(DialogueAgentListVO::getDescription),
-                                AGENT_DO.MODEL.as(DialogueAgentListVO::getModel),
+                                MODEL_DO.MODEL.as(DialogueAgentListVO::getModel),
                                 AGENT_DO.VOICE.as(DialogueAgentListVO::getVoice),
                                 AGENT_DO.STATUS.as(DialogueAgentListVO::getStatus),
                                 AGENT_DO.CREATE_TIME.as(DialogueAgentListVO::getCreateTime),
                                 AGENT_DO.CREATE_USER.as(DialogueAgentListVO::getCreateUser))
+                        .leftJoin(ModelDO.class).on(ModelDO::getId, AgentDO::getModelId)
                         .orderBy(AgentDO::getCreateTime).desc(), DialogueAgentListVO.class);
         return pageConvert(pg, this::build);
     }

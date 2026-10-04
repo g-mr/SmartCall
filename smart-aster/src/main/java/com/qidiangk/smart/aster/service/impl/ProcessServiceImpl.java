@@ -23,6 +23,7 @@ import com.qidiangk.smart.aster.dbs.dao.cdr.CallInfoDetailDao;
 import com.qidiangk.smart.aster.dbs.dao.cdr.CallInfoProfileDao;
 import com.qidiangk.smart.aster.dbs.dao.cdr.CallTransferInfoDao;
 import com.qidiangk.smart.aster.dbs.dao.ivr.CallRouteDao;
+import com.qidiangk.smart.aster.dbs.dao.model.CallModelDao;
 import com.qidiangk.smart.aster.dbs.entity.PhonePlaceDO;
 import com.qidiangk.smart.aster.dbs.entity.agent.AgentDO;
 import com.qidiangk.smart.aster.dbs.entity.agent.AgentProfileDO;
@@ -80,6 +81,7 @@ public class ProcessServiceImpl implements IProcessService {
     private final CallTransferInfoDao callTransferInfoDao;
     private final CallInfoDetailDao callInfoDetailDao;
     private final CallInfoProfileDao callInfoProfileDao;
+    private final CallModelDao callModelDao;
     private final FileClient fileClient;
     private final CallRouteDao callRouteDao;
     private final ObjectMapper objectMapper;
@@ -295,7 +297,7 @@ public class ProcessServiceImpl implements IProcessService {
         List<AgentSkillDO> agentSkillDOList = agentSkillDao.listByAgentId(agentId);
 
         // ── 1.2 路由适配策略 ──
-        RealtimeSessionConfig config = RealtimeSessionConfig.from(agent, dynamicVars);
+        RealtimeSessionConfig config = RealtimeSessionConfig.from(agent, callModelDao.getById(agent.getModelId()), dynamicVars);
         // ── 1.3 技能装配（处理器/拦截器运行期统一从 TurnContext 属性取值） ──
         SkillRegistry.Bundle skillBundle = skillRegistry.sessionSkills(agentSkillDOList);
         config.setTools(skillBundle.tools());

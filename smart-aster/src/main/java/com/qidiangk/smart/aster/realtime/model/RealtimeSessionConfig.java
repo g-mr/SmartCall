@@ -1,6 +1,7 @@
 package com.qidiangk.smart.aster.realtime.model;
 
 import com.qidiangk.smart.aster.dbs.entity.agent.AgentDO;
+import com.qidiangk.smart.aster.dbs.entity.model.ModelDO;
 import io.swagger.v3.oas.annotations.media.Schema;
 import lombok.Data;
 import lombok.experimental.Accessors;
@@ -99,14 +100,14 @@ public class RealtimeSessionConfig {
     /**
      * 从智能体配置构建会话配置
      */
-    public static RealtimeSessionConfig from(AgentDO agent, Map<String, Object> dynamicVars) {
+    public static RealtimeSessionConfig from(AgentDO agent, ModelDO modelDO, Map<String, Object> dynamicVars) {
         RealtimeSessionConfig config = new RealtimeSessionConfig()
                 .setGreeting(StringSubstitutor.replace(agent.getGreeting(), dynamicVars))
                 .setAgentId(agent.getId())
                 .setProvider(agent.getProvider())
-                .setModel(agent.getModel())
-                .setApiKey(agent.getApiKey())
-                .setUrl(agent.getUrl())
+                .setModel(modelDO.getModel())
+                .setApiKey(modelDO.getApiKey())
+                .setUrl(modelDO.getUrl())
                 .setVoice(agent.getVoice())
                 .setInstructions(StringSubstitutor.replace(agent.getInstructions(), dynamicVars))
                 .setTurnDetectionThreshold(agent.getTurnDetectionThreshold())

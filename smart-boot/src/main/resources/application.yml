@@ -11,8 +11,22 @@ server:
     buffer-size: 1024
     # 是否分配的直接内存
     direct-buffers: true
+    accesslog:
+      enabled: true
+      dir: logs
 
 spring:
+  task:
+    execution:
+      pool:
+        core-size: 8
+        max-size: 32
+        queue-capacity: 200
+        keep-alive: 60s
+      thread-name-prefix: smart-async-
+      shutdown:
+        await-termination: true
+        await-termination-period: 60s
   data:
     redis:
       ##redis 单机环境配置
@@ -205,9 +219,9 @@ jpower:
 #      - /html/**
   redis:
     log: false
-  mybatis:
-    sql:
-      print: false
+#  mybatis:
+#    sql:
+#      print: false
   auth:
     skipUrl:
       - /home/**
@@ -228,6 +242,7 @@ jpower:
 
 logging:
   level:
+    io.undertow: warn
     org.asteriskjava.manager.util.EventAttributesHelper: error
     org.asteriskjava.manager: info
     org.asteriskjava: info

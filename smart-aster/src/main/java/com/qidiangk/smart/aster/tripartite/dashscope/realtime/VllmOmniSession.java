@@ -17,23 +17,22 @@ import top.jpower.core.util.utils.Fc;
 import java.util.Base64;
 
 /**
- * 阿里云百炼 Omni V3 协议端对端实时语音会话
+ * Omni Vllm 协议端对端实时语音会话
  * <p>
  * 协议特征：固定 16kHz 输入 / 24kHz 输出，上行音频 2 倍升采样，
  * 文本注入通过 response.create.instructions 实现，仅支持 server_vad。
  *
  * @author mr.g
- * @see BailianRealtimeOmniV3Adapter
+ * @see VllmOmniAdapter
  */
 @Slf4j
-public class BailianRealtimeOmniV3Session implements RealtimeModelSession {
+public class VllmOmniSession implements RealtimeModelSession {
 
     /** 轮次检测：声学 VAD */
     private static final String TURN_SERVER_VAD = "server_vad";
 
     // ─────────────────────────── 实例字段 ───────────────────────────
 
-    private final BailianRealtimeOmniV3Adapter adapter;
     private final RealtimeSessionConfig config;
     private final RealtimeSessionListener listener;
     private final OmniRealtimeConversation conversation;
@@ -68,8 +67,7 @@ public class BailianRealtimeOmniV3Session implements RealtimeModelSession {
 
     // ─────────────────────────── 构造器 ───────────────────────────
 
-    public BailianRealtimeOmniV3Session(BailianRealtimeOmniV3Adapter adapter, RealtimeSessionConfig config, RealtimeSessionListener listener) {
-        this.adapter = adapter;
+    public VllmOmniSession(RealtimeSessionConfig config, RealtimeSessionListener listener) {
         this.config = config;
         this.listener = listener;
 
@@ -335,7 +333,7 @@ public class BailianRealtimeOmniV3Session implements RealtimeModelSession {
                 break;
             case "session.updated":
                 // 固定 24kHz 输出
-                listener.onSessionConfigured(BailianRealtimeOmniV3Adapter.OUTPUT_RATE);
+                listener.onSessionConfigured(VllmOmniAdapter.OUTPUT_RATE);
                 break;
             case "response.audio.delta":
                 String delta = getString(message, "delta");

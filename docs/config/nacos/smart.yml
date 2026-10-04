@@ -10,9 +10,27 @@ server:
     buffer-size: 1024
     # 是否分配的直接内存
     direct-buffers: true
+    accesslog:
+      enabled: true
+      dir: logs
+
+logging:
+  level:
+    io.undertow: warn
 
 ## 这些配置可以放到NACOS里面，也可以放到这里会被所有模块引用
 spring:
+  task:
+    execution:
+      pool:
+        core-size: 8
+        max-size: 32
+        queue-capacity: 200
+        keep-alive: 60s
+      thread-name-prefix: jpower-async-
+      shutdown:
+        await-termination: true
+        await-termination-period: 60s
   data:
     redis:
       ##redis 单机环境配置

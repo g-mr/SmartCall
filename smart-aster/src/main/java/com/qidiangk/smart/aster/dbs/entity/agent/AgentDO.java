@@ -48,22 +48,16 @@ public class AgentDO extends TenantEntity {
     @Dict(name = DictTypeConstants.MODEL_PROVIDER)
     @NotBlank(groups = {Validation.Create.class, Validation.Update.class}, message = "厂商 不能为空")
     private String provider;
-
-    @Schema(description = "APP KEY")
-    private String apiKey;
-
-    @Schema(description = "请求地址")
-    private String url;
     /**
      * 描述
      */
     @Schema(description = "描述")
     private String description;
     /**
-     * 模型名称
+     * 模型ID
      */
-    @Schema(description = "模型名称")
-    private String model;
+    @Schema(description = "模型ID")
+    private Long modelId;
     /**
      * 音色
      */

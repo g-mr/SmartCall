@@ -23,8 +23,16 @@ public interface DictTypeConstants {
      **/
     String MODEL_PROVIDER = "MODEL_PROVIDER";
     /**
+     * 模型类型
+     **/
+    String MODEL_TYPE = "MODEL_TYPE";
+    /**
      * 请求方式
      **/
     String REQUEST_METHODE = "REQUEST_METHODE";
+    /**
+     * 音色创建类型
+     **/
+    String VOICE_CREATE_TYPE = "VOICE_CREATE_TYPE";
 
 }
