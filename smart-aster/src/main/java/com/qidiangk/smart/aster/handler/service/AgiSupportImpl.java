@@ -1,14 +1,11 @@
 package com.qidiangk.smart.aster.handler.service;
 
-import cn.hutool.core.codec.Base64;
 import cn.hutool.core.util.StrUtil;
 import cn.hutool.extra.spring.SpringUtil;
 import com.fasterxml.jackson.databind.ObjectMapper;
-import com.qidiangk.smart.aster.constants.CallMessageTypeEnum;
 import com.qidiangk.smart.aster.dbs.dao.asterisk.EndpointsDao;
 import com.qidiangk.smart.aster.dbs.entity.asterisk.EndpointsDO;
 import com.qidiangk.smart.aster.pojo.UserIntent;
-import com.qidiangk.smart.aster.pojo.dto.ActionDTO;
 import com.qidiangk.smart.aster.service.IProcessService;
 import lombok.extern.slf4j.Slf4j;
 import org.asteriskjava.fastagi.AgiChannel;
@@ -35,13 +32,11 @@ import static com.qidiangk.smart.aster.constants.VariableNameEnum.ROUTE_ID;
 @Slf4j
 public class AgiSupportImpl extends AgiSupport {
 
-    private final IProcessService processService;
     private final EndpointsDao endpointsDao;
     private UserIntent.Node.StartNode startNode;
 
     public AgiSupportImpl(AgiChannel channel, AgiRequest request, Thread thread) {
         super(channel, request, thread);
-        processService = SpringUtil.getBean(IProcessService.class);
         endpointsDao = SpringUtil.getBean(EndpointsDao.class);
     }
 
@@ -71,24 +66,6 @@ public class AgiSupportImpl extends AgiSupport {
 
     @Override
     public void realtimeData(Boolean isBot, byte[] pcm, String content) {
-
-        CallMessageTypeEnum typeEnum = CallMessageTypeEnum.of(isBot);
-
-
-        // 传递实时会话
-        try {
-            processService.sendAction(ActionDTO.builder()
-                    .type(typeEnum.toValue())
-                    .callId(getUniqueId())
-                    .content(content)
-                    .recordBase64(Base64.encode(pcm))
-                    .build());
-        } catch (Exception e) {
-            log.error("实时会话传递失败===>>{}", e.getMessage());
-        }
-
-        // 保存实时会话
-        processService.saveMessage(getUniqueId(), content, pcm, typeEnum);
 
     }
 

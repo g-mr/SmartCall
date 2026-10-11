@@ -1,27 +1,22 @@
 package com.qidiangk.smart.aster.handler.nodes.granter;
 
-import cn.hutool.core.io.FileUtil;
 import cn.hutool.core.util.StrUtil;
 import com.qidiangk.smart.aster.constants.CallMessageTypeEnum;
-import com.qidiangk.smart.aster.service.IProcessService;
-import jakarta.validation.constraints.NotNull;
-import lombok.RequiredArgsConstructor;
-import lombok.extern.slf4j.Slf4j;
-import org.springframework.expression.spel.standard.SpelExpressionParser;
-import org.springframework.stereotype.Component;
-import top.jpower.core.asterisk.properties.AsteriskProperties;
-import top.jpower.core.asterisk.utils.AgiContext;
-import top.jpower.core.util.support.JpowerSpelExpressionParser;
-import top.jpower.core.util.utils.Fc;
 import com.qidiangk.smart.aster.constants.VariableNameEnum;
 import com.qidiangk.smart.aster.handler.nodes.NodeContext;
 import com.qidiangk.smart.aster.handler.nodes.NodeGranter;
 import com.qidiangk.smart.aster.handler.nodes.NodeResult;
 import com.qidiangk.smart.aster.pojo.UserIntent;
-
-import java.io.File;
-import java.util.List;
-import java.util.Objects;
+import com.qidiangk.smart.aster.service.IProcessService;
+import com.qidiangk.smart.aster.utils.RecordUtil;
+import jakarta.validation.constraints.NotNull;
+import lombok.RequiredArgsConstructor;
+import lombok.extern.slf4j.Slf4j;
+import org.springframework.expression.spel.standard.SpelExpressionParser;
+import org.springframework.stereotype.Component;
+import top.jpower.core.asterisk.utils.AgiContext;
+import top.jpower.core.util.support.JpowerSpelExpressionParser;
+import top.jpower.core.util.utils.Fc;
 
 /**
  * 转接
@@ -35,7 +30,6 @@ public class TransferGranter implements NodeGranter<UserIntent.Node.TransferNode
 
     private final SpelExpressionParser parser = new JpowerSpelExpressionParser();
 
-    private final AsteriskProperties asteriskProperties;
     private final IProcessService processService;
 
     /**
@@ -48,18 +42,7 @@ public class TransferGranter implements NodeGranter<UserIntent.Node.TransferNode
         }
 
         // 生成转人工以后的录音文件
-        String dir = StrUtil.appendIfMissing(asteriskProperties.getVoiceRootDir(), File.separator) + "transfer" + File.separator + nodeContext.getSupport().getUniqueId() + File.separator;
-        FileUtil.mkdir(dir);
-        List<File> listFile = FileUtil.loopFiles(FileUtil.file(dir), 1, dirFile -> {
-            return dirFile.getName().endsWith(".wav") && dirFile.getName().startsWith("transfer-");
-        });
-        Integer index = listFile.stream().map(File::getName).map(name -> {
-            return name.replace("transfer-", "").replace(".wav", "");
-        }).filter(Fc::notNull).filter(StrUtil::isNumeric).map(Fc::toInt).filter(Objects::nonNull).max(Integer::compareTo).orElse(0);
-        String transferFile = dir + "transfer-"+(index+1)+".wav";
-
-
-        String monitorId = nodeContext.getSupport().mixMonitor(transferFile);
+        String monitorId = nodeContext.getSupport().mixMonitor(RecordUtil.getServerRecord());
 
         // 执行转接
         nodeContext.getSupport().exec("queue", node.getQueueName(), "cn", "", "", Fc.toStr(node.getRingTime()));
@@ -69,16 +52,20 @@ public class TransferGranter implements NodeGranter<UserIntent.Node.TransferNode
         log.info("当前是否转接成功=={}", isSuccess);
 
         // 停止录音
-        nodeContext.getSupport().stopMixMonitor(monitorId);
+        try {
+            // 将录音文件保存到通道中，监听会保存到数据库
+            nodeContext.getSupport().setVariable(VariableNameEnum.TRANSFER_RECORD_ID.getName(), monitorId);
+            nodeContext.getSupport().stopMixMonitor(monitorId);
+        } catch (Exception e) {
+            log.error("转人工录音停止失败, channel={}", nodeContext.getSupport().getName(), e);
+        }
 
         if (isSuccess) {
             // 记录电话转接了人工
             AgiContext.cache(nodeContext.getSupport().channel()).put(GRANT_TYPE, Boolean.TRUE);
-            // 将录音文件保存到通道中，监听会保存到数据库
-            nodeContext.getSupport().setVariable(VariableNameEnum.TRANSFER_FILE.getName(), transferFile);
 
             // 保存会话记录
-            processService.saveMessage(nodeContext.getSupport().getUniqueId(), "转接人工：成功", FileUtil.readBytes(transferFile), CallMessageTypeEnum.TRANSFER);
+            processService.saveMessage(nodeContext.getSupport().getUniqueId(), "转接人工：成功", monitorId, CallMessageTypeEnum.TRANSFER);
 
             return NodeResult.builder()
                     .result(Fc.isBlank(node.getThrough().getResult()) ? null : resultIfNull(parser.parseExpression(node.getThrough().getResult()).getValue(nodeContext.getContext())))
@@ -86,10 +73,8 @@ public class TransferGranter implements NodeGranter<UserIntent.Node.TransferNode
                     .build();
         } else {
             // 保存会话记录
-            processService.saveMessage(nodeContext.getSupport().getUniqueId(), "转接人工：失败", null, CallMessageTypeEnum.TRANSFER);
+            processService.saveMessage(nodeContext.getSupport().getUniqueId(), "转接人工：失败", (String) null, CallMessageTypeEnum.TRANSFER);
 
-            // 转接失败，比如没人接，就删除录音文件
-            FileUtil.del(transferFile);
             return NodeResult.builder()
                     .result(Fc.isBlank(node.getUnThrough().getResult()) ? null : resultIfNull(parser.parseExpression(node.getUnThrough().getResult()).getValue(nodeContext.getContext())))
                     .nextId(node.getUnThrough().getNextNode())

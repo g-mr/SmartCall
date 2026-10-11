@@ -166,6 +166,9 @@ jpower:
     mode: file
 #    elk:
 #      destination: localhost:9000
+  auth:
+    whileIp:
+      - 127.0.0.1
 
 ############# 数据源 #####################
 mybatis-flex:

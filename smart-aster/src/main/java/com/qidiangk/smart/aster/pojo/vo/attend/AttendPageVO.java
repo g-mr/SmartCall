@@ -28,4 +28,12 @@ public class AttendPageVO implements Serializable {
     private String dialState;
     @Schema(description = "创建时间")
     private Date createTime;
+    @Schema(description = "绑定手机号")
+    private String mobilePhone;
+    @Schema(description = "是否纯手机坐席（无 SIP 分机）")
+    private Boolean mobile;
+    @Schema(description = "当前绑定线路ID")
+    private String lineId;
+    @Schema(description = "当前绑定线路名称（线路号码）")
+    private String lineName;
 }

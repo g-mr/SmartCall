@@ -2,10 +2,12 @@ package com.qidiangk.smart.aster.realtime.transfer;
 
 import cn.hutool.core.thread.ThreadUtil;
 import com.qidiangk.smart.aster.constants.CallMessageTypeEnum;
+import com.qidiangk.smart.aster.constants.VariableNameEnum;
 import com.qidiangk.smart.aster.realtime.RealtimeCallSession;
 import com.qidiangk.smart.aster.realtime.skill.utils.SkillConstants;
 import com.qidiangk.smart.aster.realtime.transfer.QueueTransferListener.TransferState;
 import com.qidiangk.smart.aster.service.IProcessService;
+import com.qidiangk.smart.aster.utils.RecordUtil;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.asteriskjava.fastagi.AgiHangupException;
@@ -13,6 +15,8 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.context.annotation.Lazy;
 import org.springframework.stereotype.Component;
 import top.jpower.core.asterisk.agi.fastagi.support.AgiSupport;
+import top.jpower.core.asterisk.properties.AsteriskMediaProperties;
+import top.jpower.core.deploy.property.JpowerProperties;
 import top.jpower.core.util.utils.Fc;
 
 /**
@@ -50,6 +54,9 @@ public class RealtimeQueueTransfer {
     /** 排队过程 AMI 事件跟踪器 */
     private final QueueTransferListener tracker;
 
+    private final JpowerProperties jpowerProperties;
+    private final AsteriskMediaProperties mediaProperties;
+
     /** 会话记录服务：转人工留痕，对齐同步拨号计划 {@code TransferGranter} 的 saveMessage 语义 */
     @Lazy
     @Autowired
@@ -64,13 +71,30 @@ public class RealtimeQueueTransfer {
      * @return true=已回切，主循环继续等待；false=通道挂断/不回切/回切失败，主循环收尾
      */
     public boolean transfer(AgiSupport support, RealtimeCallSession session, TransferRequest request) {
+        // 开始录音
+        String monitorId = null;
+        try {
+            monitorId = support.mixMonitor(RecordUtil.getServerRecord());
+        } catch (Exception e) {
+            log.error("[Realtime] 转人工录音启动失败, channel={}", support.getName(), e);
+        }
         TransferOutcome outcome = executeTransfer(support, request);
+        // 停止录音
+        try {
+            if (Fc.isNotBlank(monitorId)) {
+                support.setVariable(VariableNameEnum.TRANSFER_RECORD_ID.getName(), monitorId);
+                support.stopMixMonitor(monitorId);
+            }
+        } catch (Exception e) {
+            log.error("[Realtime] 转人工录音停止失败, channel={}", support.getName(), e);
+        }
+
         log.info("[Realtime] 转人工结束, 目标={}, 结果={}, 状态={}, 坐席={}, 等待={}秒, 通话={}秒, 回切={}, {}, channel={}",
                 request.target(), outcome.status(), outcome.queueStatus(), outcome.agent(),
                 outcome.waitSeconds(), outcome.talkSeconds(), request.resumeAfter(), outcome.detail(), support.getName());
         // 会话记录留痕：无论成功/失败/通道挂断，每次转人工尝试都落库；置于 isHangup 判定之前，
         // 确保通道已挂断（CHANNEL_GONE）场景同样留痕（saveMessage 异步且仅依赖 uniqueId 查库，不依赖通道存活）
-        saveTransferMessage(support, request, outcome);
+        saveTransferMessage(support, request, outcome, monitorId);
         if (support.isHangup()) {
             return false;
         }
@@ -92,10 +116,10 @@ public class RealtimeQueueTransfer {
      * 转人工环节无独立录音，pcm 传 null；content 按结果分类拼接人类可读描述。
      * 留痕失败不得影响转人工主流程（回切/收尾），故 catch 降级为告警。
      */
-    private void saveTransferMessage(AgiSupport support, TransferRequest request, TransferOutcome outcome) {
+    private void saveTransferMessage(AgiSupport support, TransferRequest request, TransferOutcome outcome, String monitorId) {
         try {
             processService.saveMessage(support.getUniqueId(),
-                    buildTransferContent(request, outcome), null, CallMessageTypeEnum.TRANSFER);
+                    buildTransferContent(request, outcome), monitorId, CallMessageTypeEnum.TRANSFER);
         } catch (Exception e) {
             log.warn("[Realtime] 转人工会话记录保存失败, channel={}==>>{}", support.getName(), e.getMessage());
         }
@@ -129,7 +153,7 @@ public class RealtimeQueueTransfer {
         try {
             // EXEC Queue/Dial 同步阻塞直至转接结束；框架会先行释放 AudioSocket 媒体流，回切时按需重建
             int appResult = request.isDirectDial()
-                    ? support.exec(SkillConstants.DIAL_APP, SkillConstants.DIAL_TARGET_PREFIX + request.dialEndpoint(),
+                    ? support.exec(SkillConstants.DIAL_APP, request.dialString(),
                             String.valueOf(request.ringTime()), SkillConstants.DIAL_OPTIONS)
                     : support.exec(SkillConstants.QUEUE_APP, request.queueName(), SkillConstants.QUEUE_OPTIONS,
                             SkillConstants.QUEUE_ARG_UNUSED, SkillConstants.QUEUE_ARG_UNUSED, String.valueOf(request.ringTime()));
@@ -189,11 +213,11 @@ public class RealtimeQueueTransfer {
             dialStatus = null;
         }
         boolean answered = SkillConstants.DIAL_STATUS_ANSWER.equalsIgnoreCase(dialStatus);
-        String detail = "分机=" + request.dialEndpoint()
+        String detail = "目标=" + request.dialString()
                 + ", DIALSTATUS=" + (Fc.isBlank(dialStatus) ? "未写入" : dialStatus)
                 + ", 应用返回码=" + appResult;
         return answered
-                ? TransferOutcome.answered(dialStatus, request.dialEndpoint(), 0, 0, detail)
+                ? TransferOutcome.answered(dialStatus, request.dialString(), 0, 0, detail)
                 : TransferOutcome.unanswered(dialStatus, 0, detail);
     }
 

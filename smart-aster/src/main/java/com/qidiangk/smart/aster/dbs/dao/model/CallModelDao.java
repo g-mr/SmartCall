@@ -3,7 +3,7 @@ package com.qidiangk.smart.aster.dbs.dao.model;
 import cn.hutool.core.util.StrUtil;
 import com.qidiangk.smart.aster.dbs.dao.model.mapper.ModelMapper;
 import com.qidiangk.smart.aster.dbs.entity.model.ModelDO;
-import com.qidiangk.smart.aster.pojo.SelectVO;
+import com.qidiangk.smart.aster.pojo.vo.SelectCodeVo;
 import com.qidiangk.smart.aster.pojo.vo.model.CallModelListVO;
 import com.qidiangk.smart.user.api.cache.UserCache;
 import com.qidiangk.smart.user.api.dto.CoreUserDTO;
@@ -67,9 +67,9 @@ public class CallModelDao extends JpowerServiceImpl<ModelMapper, ModelDO> implem
         return pageConvert(pg, this::build);
     }
 
-    public List<SelectVO> dropdown(Map<String, Object> map) {
+    public List<SelectCodeVo> dropdown(Map<String, Object> map) {
         return super.listAs(Wrappers.getQueryWrapper(map)
-                .select(MODEL_DO.ID, MODEL_DO.NAME)
-                .orderBy(ModelDO::getCreateTime).desc(), SelectVO.class);
+                .select(MODEL_DO.ID, MODEL_DO.NAME, MODEL_DO.MODEL.as(SelectCodeVo::getCode))
+                .orderBy(ModelDO::getCreateTime).desc(), SelectCodeVo.class);
     }
 }

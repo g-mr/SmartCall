@@ -13,13 +13,13 @@ import java.util.List;
 public enum VariableNameEnum {
 
     /**
-     * 文件路径
+     * 录音文件ID
      */
-    FILE_PATH("filepath"),
+    RECORD_ID("recordId"),
     /**
      * 转人工文件录音
      */
-    TRANSFER_FILE("transferFile"),
+    TRANSFER_RECORD_ID("transferRecordId"),
     /**
      * 路由ID
      */

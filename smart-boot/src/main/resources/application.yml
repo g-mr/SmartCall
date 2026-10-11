@@ -225,7 +225,6 @@ jpower:
   auth:
     skipUrl:
       - /home/**
-      - /record/download
 #      - /auth/**
 #      - /core/user/downloadTemplate
 #    client:
@@ -235,9 +234,11 @@ jpower:
 #        path:
 #          - /core/user/**
 ##鉴权需要过滤的白名单地址
-#    whileIp:
+    whileIp:
+      - 127.0.0.1
 #      - 192.168.1.2
 #      - 0:0:0:0:0:0:0:1
+#    enable-function: false
 
 
 logging:

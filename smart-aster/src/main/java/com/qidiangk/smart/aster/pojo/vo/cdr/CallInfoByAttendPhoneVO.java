@@ -56,8 +56,8 @@ public class CallInfoByAttendPhoneVO implements Serializable {
     @Schema(description = "是否分机挂机")
     private Boolean hangupExt;
 
-    @Schema(description = "录音文件")
-    private String filePath;
+    @Schema(description = "录音文件Id")
+    private String fileId;
 
 
     /**

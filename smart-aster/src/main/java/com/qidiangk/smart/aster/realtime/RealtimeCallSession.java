@@ -525,15 +525,15 @@ public class RealtimeCallSession implements RealtimeSessionListener, RealtimeSpe
     }
 
     /**
-     * 直呼指定坐席分机转人工（不经队列）：让出通道交由 {@code Dial(PJSIP/{endpointId})} 直接桥接主叫与该分机。
+     * 直呼指定坐席转人工（不经队列）：让出通道交由 {@code Dial({dialString})} 直接桥接主叫与坐席。
      * 复用“控制线程投递 → AGI 主线程 EXEC”链路（AGI 命令通道互斥，禁止跨线程直接 EXEC），仅投递即返回，
      * 实际拨号在 AGI 主线程执行；会话非 {@link SessionPhase#CONVERSING} 阶段调用将被忽略。
      *
-     * @param endpointId  目标坐席分机端点ID（PJSIP endpoint）
+     * @param dialString  完整拨号串（含 {@code PJSIP/} 前缀，由调用方渲染：分机={@code PJSIP/{ext}}，手机={@code PJSIP/{号码}@{线路}}）
      * @param resumeAfter 转接结束后是否回切 AI 客服继续服务
      */
-    public void transferToEndpoint(String endpointId, boolean resumeAfter) {
-        post(new TransferRequested(TransferRequest.toEndpoint(endpointId, 0, resumeAfter), null, false, false));
+    public void transferToDial(String dialString, boolean resumeAfter) {
+        post(new TransferRequested(TransferRequest.toDial(dialString, 0, resumeAfter), null, false, false));
     }
 
     // ─────────────────────────── 控制线程：轮次事件处理 ───────────────────────────
@@ -801,7 +801,7 @@ public class RealtimeCallSession implements RealtimeSessionListener, RealtimeSpe
     private void handleTransferRequested(TransferRequested t) {
         TransferRequest request = t.request();
         // 目标非法（既无队列名也无直呼分机）直接忽略
-        if (Fc.isNull(request) || (Fc.isBlank(request.queueName()) && Fc.isBlank(request.dialEndpoint()))) {
+        if (Fc.isNull(request) || (Fc.isBlank(request.queueName()) && Fc.isBlank(request.dialString()))) {
             return;
         }
         // 音频保持期间收到转接请求（INTERCEPT_USER_TEXT + MODEL 规则命中）：丢弃缓冲，模型音频不再播放

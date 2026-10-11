@@ -1,6 +1,6 @@
 services:
   smartaster:
-    image: docker.qidiangk.com/smartaster/smart-boot:1.0.7
+    image: docker.qidiangk.com/smartaster/smart-boot:1.0.8
     container_name: smartaster
     restart: always
     extra_hosts:

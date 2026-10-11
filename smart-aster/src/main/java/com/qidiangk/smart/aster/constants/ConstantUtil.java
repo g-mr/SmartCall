@@ -28,4 +28,21 @@ public interface ConstantUtil {
      */
     String MUSIC = "httpMusic";
 
+    /**
+     * 坐席接听模式缓存名称（RMap: memberName -> EXTENSION|MOBILE）
+     */
+    String AGENT_ANSWER_MODE = "AGENT_ANSWER_MODE";
+    /**
+     * 坐席接口串重写成员级锁前缀（模式/线路切换并发互斥）
+     */
+    String AGENT_IFACE_LOCK = "AGENT_IFACE_LOCK:";
+    /**
+     * 手机坐席忙闲锁前缀（通话中置位，防并发二次路由）
+     */
+    String AGENT_BUSY = "AGENT_BUSY:";
+    /**
+     * 手机坐席成员腿关联前缀（成员腿 uniqueid -> agentId/callInfoId）
+     */
+    String MOBILE_LEG = "MOBILE_LEG:";
+
 }

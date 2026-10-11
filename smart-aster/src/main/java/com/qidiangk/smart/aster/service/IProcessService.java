@@ -6,7 +6,6 @@ import com.qidiangk.smart.aster.dbs.entity.agent.AgentDO;
 import com.qidiangk.smart.aster.dbs.entity.agent.AgentProfileDO;
 import com.qidiangk.smart.aster.dbs.entity.asterisk.EndpointsDO;
 import com.qidiangk.smart.aster.pojo.UserIntent;
-import com.qidiangk.smart.aster.pojo.dto.ActionDTO;
 import top.jpower.core.asterisk.agi.fastagi.support.AgiSupport;
 
 import java.util.List;
@@ -29,18 +28,13 @@ public interface IProcessService {
      * @param typeEnum 消息类型
      */
     void saveMessage(String uniqueId, String content, byte[] pcm, CallMessageTypeEnum typeEnum);
+    void saveMessage(String uniqueId, String content, String recordId, CallMessageTypeEnum typeEnum);
 
     boolean existsFlowById(Long routId, CallRouteProcessEnum processEnum);
 
     List<? extends UserIntent.Node> findCompleteFlow(Long id);
 
     boolean isPhoneZero(String phone, EndpointsDO endpointsDO);
-
-    /**
-     * 实时数据
-     * @param actionDTO 对话内容
-     */
-    void sendAction(ActionDTO actionDTO);
 
     String getLimit1Line();
 

@@ -88,5 +88,5 @@ public class CallInfoDO extends TenantEntity {
     private Date hangupTime;
 
     @Schema(description = "录音文件")
-    private String filePath;
+    private String fileId;
 }

@@ -4,9 +4,6 @@ import cn.hutool.core.exceptions.ExceptionUtil;
 import cn.hutool.core.util.PhoneUtil;
 import cn.hutool.core.util.RandomUtil;
 import cn.hutool.core.util.StrUtil;
-import cn.hutool.http.HttpUtil;
-import cn.hutool.json.JSONObject;
-import cn.hutool.json.JSONUtil;
 import com.alibaba.fastjson.JSON;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.qidiangk.smart.aster.constants.CallMessageTypeEnum;
@@ -36,7 +33,6 @@ import com.qidiangk.smart.aster.dbs.entity.cdr.CallInfoProfileDO;
 import com.qidiangk.smart.aster.dbs.entity.cdr.CallTransferInfoDO;
 import com.qidiangk.smart.aster.dbs.entity.ivr.CallRouteDO;
 import com.qidiangk.smart.aster.pojo.UserIntent;
-import com.qidiangk.smart.aster.pojo.dto.ActionDTO;
 import com.qidiangk.smart.aster.realtime.RealtimeCallSession;
 import com.qidiangk.smart.aster.realtime.RealtimeSessionRunner;
 import com.qidiangk.smart.aster.realtime.media.RealtimeMediaPipeline;
@@ -47,23 +43,24 @@ import com.qidiangk.smart.aster.realtime.model.RealtimeSessionConfig;
 import com.qidiangk.smart.aster.realtime.skill.SkillRegistry;
 import com.qidiangk.smart.aster.service.IProcessService;
 import com.qidiangk.smart.aster.service.IVariableService;
+import com.qidiangk.smart.aster.utils.RecordUtil;
 import com.qidiangk.smart.aster.utils.VariableUtil;
 import com.qidiangk.smart.resource.api.feign.FileClient;
-import com.qidiangk.smart.system.api.cache.param.ParamCache;
 import com.qidiangk.smart.system.api.dto.CityDTO;
 import com.qidiangk.smart.system.api.feign.SystemClient;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.apache.commons.text.StringSubstitutor;
-import org.springframework.retry.annotation.Backoff;
-import org.springframework.retry.annotation.Retryable;
 import org.springframework.scheduling.annotation.Async;
 import org.springframework.stereotype.Service;
 import top.jpower.core.asterisk.agi.fastagi.support.AgiSupport;
 import top.jpower.core.asterisk.media.MediaStreamSession;
 import top.jpower.core.dbs.support.Wrappers;
 import top.jpower.core.util.rsp.R;
-import top.jpower.core.util.utils.*;
+import top.jpower.core.util.utils.Fc;
+import top.jpower.core.util.utils.MapUtil;
+import top.jpower.core.util.utils.StringUtil;
+import top.jpower.core.util.utils.WavUtil;
 
 import java.io.IOException;
 import java.util.*;
@@ -100,14 +97,19 @@ public class ProcessServiceImpl implements IProcessService {
     /** 会话调度器（启动播放链路 + 单入口信号主循环 + 资源释放，阻塞至通话结束） */
     private final RealtimeSessionRunner sessionRunner;
 
-    /**
-     * 实时对话通知
-     */
-    private final static String ACTION_NOTICE_URL_KEY = "call.notice.action";
+    @Async
+    @Override
+    public void saveMessage(String uniqueId, String content, String recordId, CallMessageTypeEnum typeEnum) {
+        saveMessage(uniqueId, content, null, RecordUtil.waitRecordFileId(recordId), typeEnum);
+    }
 
     @Async
     @Override
     public void saveMessage(String uniqueId, String content, byte[] pcm, CallMessageTypeEnum typeEnum) {
+        saveMessage(uniqueId, content, pcm, null, typeEnum);
+    }
+
+    public void saveMessage(String uniqueId, String content, byte[] pcm, Long fileId, CallMessageTypeEnum typeEnum) {
         CallInfoDO callInfoDO = callInfoDao.getByLinkedId(uniqueId);
         // 正常走到都能查到
         if (callInfoDO != null && Fc.isNotBlank(content)) {
@@ -122,7 +124,9 @@ public class ProcessServiceImpl implements IProcessService {
             }
             callInfoDetailDO.setType(typeEnum.toValue());
 
-            if (Fc.isNotEmpty(pcm)) {
+            if (Fc.notNull(fileId)) {
+                callInfoDetailDO.setFileId(fileId);
+            } else if (Fc.isNotEmpty(pcm)) {
                 String prefix = typeEnum == CallMessageTypeEnum.USER ? "user_" : (typeEnum == CallMessageTypeEnum.KF ? "bot_" : "transfer_");
                 byte[] wav = WavUtil.isWav(pcm) ? pcm : WavUtil.wrapPcm(pcm, 8000);
                 try {
@@ -215,29 +219,6 @@ public class ProcessServiceImpl implements IProcessService {
 
         PhonePlaceDO phonePlaceDo = phonePlaceDao.getOneByField(PhonePlaceDO::getPhone, StrUtil.subPre(phone, 7)+"0000");
         return Fc.notNull(phonePlaceDo) && Fc.notEqualsValue(phonePlaceDo.getCity(), name);
-    }
-
-    /**
-     * @param actionDTO 对话内容
-     */
-    @Override
-    @Async
-    @Retryable(
-            retryFor = {RuntimeException.class},
-            maxAttempts = 10,
-            backoff = @Backoff(delay = 1000*60, multiplier = 3, maxDelay = 1000*60*60*24)
-    )
-    public void sendAction(ActionDTO actionDTO) {
-        String url = ParamCache.getString(ACTION_NOTICE_URL_KEY);
-        if (Fc.isBlank(url)) {
-            return;
-        }
-
-        String body = HttpUtil.post(url, JsonUtil.toJson(actionDTO));
-        JSONObject json = JSONUtil.parseObj(body);
-        if (json.getInt("code") != 200) {
-            throw new RuntimeException("请求失败===>>>" + body);
-        }
     }
 
     @Override

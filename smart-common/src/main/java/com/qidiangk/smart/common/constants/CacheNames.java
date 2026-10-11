@@ -130,4 +130,8 @@ public interface CacheNames {
     String POST_KEY = "jpower:post";
     /** 通过ID获取岗位 **/
     String POST_DETAIL_KEY = "detail:";
+
+
+    /** 录音文件ID缓存 **/
+    String RECORD_ID_KEY = "smart:record";
 }

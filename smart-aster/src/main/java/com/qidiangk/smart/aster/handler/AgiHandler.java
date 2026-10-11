@@ -1,7 +1,6 @@
 package com.qidiangk.smart.aster.handler;
 
 import cn.hutool.core.date.DateUtil;
-import cn.hutool.core.io.FileUtil;
 import cn.hutool.core.util.StrUtil;
 import com.qidiangk.smart.aster.constants.CallRouteProcessEnum;
 import com.qidiangk.smart.aster.constants.VariableNameEnum;
@@ -11,6 +10,7 @@ import com.qidiangk.smart.aster.handler.service.AgiSupportImpl;
 import com.qidiangk.smart.aster.pojo.UserIntent;
 import com.qidiangk.smart.aster.service.IProcessService;
 import com.qidiangk.smart.aster.service.IvrService;
+import com.qidiangk.smart.aster.utils.RecordUtil;
 import lombok.RequiredArgsConstructor;
 import lombok.SneakyThrows;
 import lombok.extern.slf4j.Slf4j;
@@ -23,13 +23,13 @@ import org.springframework.stereotype.Component;
 import top.jpower.core.asterisk.agi.annotation.Agi;
 import top.jpower.core.asterisk.agi.fastagi.AgiAbstractScript;
 import top.jpower.core.asterisk.agi.fastagi.support.AgiSupport;
-import top.jpower.core.asterisk.properties.AsteriskProperties;
+import top.jpower.core.asterisk.properties.AsteriskMediaProperties;
 import top.jpower.core.asterisk.utils.AgiContext;
 import top.jpower.core.dbs.tenant.TenantBroker;
+import top.jpower.core.deploy.property.JpowerProperties;
 import top.jpower.core.util.utils.Fc;
 import top.jpower.core.util.utils.StringUtil;
 
-import java.io.File;
 import java.util.Collection;
 import java.util.List;
 import java.util.Map;
@@ -46,7 +46,8 @@ public class AgiHandler extends AgiAbstractScript {
 
     private final IProcessService processService;
     private final IvrService ivrService;
-    private final AsteriskProperties asteriskProperties;
+    private final JpowerProperties jpowerProperties;
+    private final AsteriskMediaProperties mediaProperties;
     private final EndpointsDao endpointsDao;
     private final RedissonClient redissonClient;
     @Lazy
@@ -74,13 +75,9 @@ public class AgiHandler extends AgiAbstractScript {
 
         TenantBroker.runAs(endpoint.getTenantid(),tenantCode -> {
 
-            // 设置录音
-            String file =  StrUtil.concat(true, asteriskProperties.getVoiceRootDir(), agiSupport.getPhone(), File.separator, "recording_", DateUtil.format(DateUtil.date(), "yyyyMMddHHmmss"),".wav");
-            // 创建录音目录
-            FileUtil.mkParentDirs(file);
             // 开始录音
-            agiSupport.mixMonitor(file);
-            agiSupport.setVariable(VariableNameEnum.FILE_PATH.getName(), file);
+            String mixMonitorId = agiSupport.mixMonitor(RecordUtil.getServerRecord());
+            agiSupport.setVariable(VariableNameEnum.RECORD_ID.getName(), mixMonitorId);
 
             // 接通电话
             agiSupport.answer();
@@ -93,12 +90,7 @@ public class AgiHandler extends AgiAbstractScript {
                 // 1=呼入 2=呼出
                 Integer type = Fc.toInt(agiSupport.getCallType(), CallRouteProcessEnum.INTEND.getValue());
 
-                String recordingPath = agiSupport.request().getParameter("path");
-                agiSupport.setVariable(VariableNameEnum.FILE_PATH.getName(), recordingPath);
-
-
                 // 来电手机号存到全局变量
-                AgiContext.cache(agiSupport.channel()).put("recordingPath", file);
                 AgiContext.cache(agiSupport.channel()).put("callerNum", agiSupport.getPhone());
                 AgiContext.cache(agiSupport.channel()).put("timestart", DateUtil.date());
                 AgiContext.cache(agiSupport.channel()).put("callType", type);

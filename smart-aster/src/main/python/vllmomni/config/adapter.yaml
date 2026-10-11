@@ -96,9 +96,9 @@ backend:
   #   3) 思考链占用大量 token → 首包延迟显著增加。
   # 因此默认关闭思考链。openai_http.py 内置流式剥离器作为兜底，
   # 即使模型侧未生效也能保证下游干净。
-  extra_body:
-    chat_template_kwargs:
-      enable_thinking: false
+#  extra_body:
+#    chat_template_kwargs:
+#      enable_thinking: false
 
   # 是否把客户端注册的 tools 透传给推理服务（Function Calling 总开关）。
   # vLLM 系推理服务须 serve 时加 --enable-auto-tool-choice --tool-call-parser <parser>，

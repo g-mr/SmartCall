@@ -6,6 +6,7 @@ import com.mybatisflex.annotation.Column;
 import com.mybatisflex.annotation.Table;
 import lombok.*;
 import top.jpower.core.dbs.dbs.entity.base.BaseEntity;
+import top.jpower.core.dbs.support.type.YesOrNoEnumTypeHandler;
 
 import java.math.BigInteger;
 
@@ -68,8 +69,11 @@ public class QueueMembersDO extends BaseEntity {
     private Integer wrapuptime;
     
     /**
-     * 当设备正在使用时是否响铃
+     * 当设备正在使用时是否响铃。
+     * <p>列为字符串 enum('0','1','off','on','false','true','no','yes')，Asterisk 以 ast_true() 解析，
+     * 故必须存字符串（如 "1"）；用 Boolean 写入会因 JDBC setBoolean 传整数 1 命中 enum 索引而误存为 '0'。
      */
+    @Column(typeHandler = YesOrNoEnumTypeHandler.class)
     private Boolean ringinuse;
     
     /**

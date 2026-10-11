@@ -667,4 +667,9 @@ public class EndpointsDO extends BaseEntity {
      */
     private Integer waitAnswerSeconds;
 
+    /**
+     * 坐席绑定手机号（纯手机坐席/分机坐席手机接听模式）
+     */
+    private String mobilePhone;
+
 }

@@ -32,9 +32,9 @@ FROM andrius/asterisk:22
 
 ENV DEBIAN_FRONTEND=noninteractive
 
-# 安装依赖
+# 安装依赖（curl 用于录音结束后将完整录音回传到 Java 服务）
 RUN apt-get update && \
-    apt-get install -y odbc-mariadb && \
+    apt-get install -y odbc-mariadb curl && \
     apt-get clean && rm -rf /var/lib/apt/lists/*
 
 # 构建阶段产出的 G.729 转码模块，启动后由 modules.conf 的 autoload=yes 自动加载
