@@ -453,6 +453,9 @@ SmartCall's growth depends on every contribution from the community. Whether it'
 
 We look forward to making SmartCall better, together.
 
+## 📖 Technical Article Recommendations
+> More source code analysis and extension practices, please refer to [SmartCall Technical Blog](https://blog.csdn.net/ding1254646), continuously updated source code analysis and extension实战.
+
 ## 🤝 Contact Us
 
 - **Website**: [https://qidiangk.com](https://qidiangk.com)
