@@ -1,3 +1,4 @@
+
 SET NAMES utf8mb4;
 SET FOREIGN_KEY_CHECKS = 0;
 
@@ -1714,6 +1715,13 @@ CREATE TABLE `ps_contacts`  (
   INDEX `ps_contacts_id`(`id`) USING BTREE,
   INDEX `ps_contacts_qualifyfreq_exp`(`qualify_frequency`, `expiration_time`) USING BTREE
 ) ENGINE = InnoDB CHARACTER SET = utf8mb4 COLLATE = utf8mb4_general_ci ROW_FORMAT = Dynamic;
+
+-- ----------------------------
+-- Records of ps_contacts
+-- ----------------------------
+INSERT INTO `ps_contacts` VALUES ('99999999^3B@b0928f8cda02654a93882c95e67c494d', 'sip:99999999@121.57.170.81:1117', 1791712180, 0, '', '', 'PortSIP UC Client iOS - v12.4.1', 3, '', 'no', '192.168.2.7', 5960, 'i3gM1lvE6gugES-UhTsNzA..', '99999999', 'no', 'false', NULL, 1, '2026-10-11 17:41:59', 1, '2026-10-11 17:48:10', 0);
+INSERT INTO `ps_contacts` VALUES ('1001^3B@ae2be85455deb9c3180e75f2e4046166', 'sip:1001@121.57.170.81:4675^3Brinstance=bcacf12ea546c40c', 1791713527, 20, '', '', 'eyeBeam release 1011d stamp 40820', 2, '', 'no', '192.168.2.17', 44112, 'MzRmZGZiZjk5YTQ4MzE1ZTgyYmIxYmNhZGRiNDA4ZGY.', '1001', 'no', 'false', NULL, 1, '2026-10-11 17:42:07', 1, '2026-10-11 17:42:07', 0);
+INSERT INTO `ps_contacts` VALUES ('88888888^3B@29c42e7a2d3c2f97ec3c55b33f961dfe', 'sip:88888888@121.57.170.81:4966', 1791712171, 0, '', '', 'PortSIP UC Client iOS - v12.4.1', 3, '', 'no', '192.168.2.15', 5960, '4cQenI9uM687EE1vkRJgUQ..', '88888888', 'no', 'false', NULL, 1, '2026-10-11 17:42:36', 1, '2026-10-11 17:48:01', 0);
 
 -- ----------------------------
 -- Table structure for ps_domain_aliases

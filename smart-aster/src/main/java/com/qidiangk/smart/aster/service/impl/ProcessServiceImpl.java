@@ -1,5 +1,6 @@
 package com.qidiangk.smart.aster.service.impl;
 
+import cn.hutool.core.collection.CollUtil;
 import cn.hutool.core.exceptions.ExceptionUtil;
 import cn.hutool.core.util.PhoneUtil;
 import cn.hutool.core.util.RandomUtil;
@@ -10,6 +11,7 @@ import com.qidiangk.smart.aster.constants.CallMessageTypeEnum;
 import com.qidiangk.smart.aster.constants.CallRouteProcessEnum;
 import com.qidiangk.smart.aster.constants.StatusEnum;
 import com.qidiangk.smart.aster.dbs.dao.PhonePlaceDao;
+import com.qidiangk.smart.aster.dbs.dao.agent.AgentKnowledgeDao;
 import com.qidiangk.smart.aster.dbs.dao.agent.AgentProfileDao;
 import com.qidiangk.smart.aster.dbs.dao.agent.AgentSkillDao;
 import com.qidiangk.smart.aster.dbs.dao.agent.CallAgentDao;
@@ -23,6 +25,7 @@ import com.qidiangk.smart.aster.dbs.dao.ivr.CallRouteDao;
 import com.qidiangk.smart.aster.dbs.dao.model.CallModelDao;
 import com.qidiangk.smart.aster.dbs.entity.PhonePlaceDO;
 import com.qidiangk.smart.aster.dbs.entity.agent.AgentDO;
+import com.qidiangk.smart.aster.dbs.entity.agent.AgentKnowledgeDO;
 import com.qidiangk.smart.aster.dbs.entity.agent.AgentProfileDO;
 import com.qidiangk.smart.aster.dbs.entity.agent.AgentSkillDO;
 import com.qidiangk.smart.aster.dbs.entity.asterisk.EndpointsDO;
@@ -35,6 +38,10 @@ import com.qidiangk.smart.aster.dbs.entity.ivr.CallRouteDO;
 import com.qidiangk.smart.aster.pojo.UserIntent;
 import com.qidiangk.smart.aster.realtime.RealtimeCallSession;
 import com.qidiangk.smart.aster.realtime.RealtimeSessionRunner;
+import com.qidiangk.smart.aster.realtime.function.FunctionCallHandler;
+import com.qidiangk.smart.aster.realtime.intercept.RealtimeTurnInterceptor;
+import com.qidiangk.smart.aster.realtime.knowledge.KbBundle;
+import com.qidiangk.smart.aster.realtime.knowledge.KnowledgeBaseRegistry;
 import com.qidiangk.smart.aster.realtime.media.RealtimeMediaPipeline;
 import com.qidiangk.smart.aster.realtime.model.RealtimeModelAdapter;
 import com.qidiangk.smart.aster.realtime.model.RealtimeModelAdapterFactory;
@@ -88,12 +95,15 @@ public class ProcessServiceImpl implements IProcessService {
     private final QueueMembersDao queueMembersDao;
     private final CallAgentDao callAgentDao;
     private final AgentSkillDao agentSkillDao;
+    private final AgentKnowledgeDao agentKnowledgeDao;
     private final IVariableService variableService;
     private final AgentProfileDao agentProfileDao;
 
     private final RealtimeModelAdapterFactory adapterFactory;
     /** 技能注册表（拦截器链 + 工具处理器 + 工具定义，无实现时均为空） */
     private final SkillRegistry skillRegistry;
+    /** 知识库装配器（通道 I 拦截器 + 通道 T 工具，与 skill 平行解耦，无配置时为空） */
+    private final KnowledgeBaseRegistry knowledgeBaseRegistry;
     /** 会话调度器（启动播放链路 + 单入口信号主循环 + 资源释放，阻塞至通话结束） */
     private final RealtimeSessionRunner sessionRunner;
 
@@ -276,12 +286,21 @@ public class ProcessServiceImpl implements IProcessService {
         usedProfile.ifPresent(profile -> persistCallInfoProfiles(profile, dynamicVars, support));
 
         List<AgentSkillDO> agentSkillDOList = agentSkillDao.listByAgentId(agentId);
+        // 一次性加载 KB 列表（会话装配用，运行期不再查库）
+        List<AgentKnowledgeDO> agentKbList = agentKnowledgeDao.listByAgentId(agentId);
 
         // ── 1.2 路由适配策略 ──
         RealtimeSessionConfig config = RealtimeSessionConfig.from(agent, callModelDao.getById(agent.getModelId()), dynamicVars);
         // ── 1.3 技能装配（处理器/拦截器运行期统一从 TurnContext 属性取值） ──
         SkillRegistry.Bundle skillBundle = skillRegistry.sessionSkills(agentSkillDOList);
-        config.setTools(skillBundle.tools());
+        // ── 1.4 知识库装配（与 skill 平行解耦）+ 合并 interceptors（合并后必须按 order 重排）/handlers ──
+        KbBundle kbBundle = knowledgeBaseRegistry.sessionKnowledge(agentKbList);
+
+        List<RealtimeTurnInterceptor> interceptors = CollUtil.unionAll(skillBundle.interceptors(), kbBundle.interceptors());
+        interceptors.sort(Comparator.comparingInt(RealtimeTurnInterceptor::order));
+
+        List<FunctionCallHandler> handlers = CollUtil.unionAll(skillBundle.handlers(), kbBundle.handlers());
+        config.setTools(SkillRegistry.toolDefinitions(handlers));
 
         RealtimeModelAdapter adapter = adapterFactory.resolve(config);
 
@@ -296,7 +315,7 @@ public class ProcessServiceImpl implements IProcessService {
         // ── 3. 组装媒体管道与通话会话，建立模型连接（会话变量随构造器注入 TurnContext） ──
         RealtimeMediaPipeline pipeline = new RealtimeMediaPipeline(streamSession, adapter.getOutputSampleRate(config));
         RealtimeCallSession session = new RealtimeCallSession(adapter, config, support, pipeline,
-                skillBundle.interceptors(), skillBundle.handlers(),
+                interceptors, handlers,
                 dynamicVars);
         try {
             RealtimeModelSession modelSession = adapter.createSession(config, session);

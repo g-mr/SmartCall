@@ -1,7 +1,7 @@
 services:
   asterisk:
-    # 如果是使用仓库镜像，请修改为docker.qidiangk.com/smart/asterisk:22
-    image: smart/asterisk:22
+    # 多架构镜像（amd64/arm64），Docker 会根据宿主机架构自动选择对应层
+    image: docker.qidiangk.com/smart/asterisk:22
     hostname: "smart-asterisk"
     container_name: "asterisk"
     network_mode: "host"
@@ -23,11 +23,12 @@ services:
       - EXTERNAL_ADDRESS=192.168.1.100
       # AGI地址，填入呼叫中心服务访问地址
       - AGI_HOST=192.168.1.100
-    ports:
-      - "5060:5060/udp"
-      - "10000-20000:10000-20000/udp"
-      - "5060:5060/tcp"
-      - "5038:5038/tcp"
+    # host 网络模式下 ports 映射会被忽略，如需 bridge 网络请去掉 network_mode 并取消下面注释
+#    ports:
+#      - "5060:5060/udp"
+#      - "10000-20000:10000-20000/udp"
+#      - "5060:5060/tcp"
+#      - "5038:5038/tcp"
     volumes:
 #      - ./conf/:/etc/asterisk
       - ./log:/var/log/asterisk

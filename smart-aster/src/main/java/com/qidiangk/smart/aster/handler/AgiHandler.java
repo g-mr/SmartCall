@@ -23,12 +23,9 @@ import org.springframework.stereotype.Component;
 import top.jpower.core.asterisk.agi.annotation.Agi;
 import top.jpower.core.asterisk.agi.fastagi.AgiAbstractScript;
 import top.jpower.core.asterisk.agi.fastagi.support.AgiSupport;
-import top.jpower.core.asterisk.properties.AsteriskMediaProperties;
 import top.jpower.core.asterisk.utils.AgiContext;
 import top.jpower.core.dbs.tenant.TenantBroker;
-import top.jpower.core.deploy.property.JpowerProperties;
 import top.jpower.core.util.utils.Fc;
-import top.jpower.core.util.utils.StringUtil;
 
 import java.util.Collection;
 import java.util.List;
@@ -46,8 +43,6 @@ public class AgiHandler extends AgiAbstractScript {
 
     private final IProcessService processService;
     private final IvrService ivrService;
-    private final JpowerProperties jpowerProperties;
-    private final AsteriskMediaProperties mediaProperties;
     private final EndpointsDao endpointsDao;
     private final RedissonClient redissonClient;
     @Lazy
@@ -83,7 +78,8 @@ public class AgiHandler extends AgiAbstractScript {
             agiSupport.answer();
 
             // 先查看是否是智能体通话
-            if (isAgent(endpoint, agiSupport)) {
+            AgiSupportImpl agiSupportImpl = (AgiSupportImpl) agiSupport;
+            if (agiSupportImpl.isAgent()) {
                 String agentId = agiSupport.getVariable(AGENT_ID.getName());
                 processService.realtime(agentId, agiSupport, outParams);
             } else {
@@ -136,19 +132,6 @@ public class AgiHandler extends AgiAbstractScript {
             }
         });
 
-    }
-
-    /**
-     * 是否智能体
-     */
-    private boolean isAgent(EndpointsDO endpoint, AgiSupport agiSupport) {
-        if (StringUtil.contains(endpoint.getSetVar(), AGENT_ID.getName())){
-            String routeId = agiSupport.getVariable(ROUTE_ID.getName());
-            return Fc.isBlank(routeId);
-        } else {
-            String agentId = agiSupport.getVariable(AGENT_ID.getName());
-            return Fc.isNotBlank(agentId);
-        }
     }
 
 }

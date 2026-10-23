@@ -40,6 +40,22 @@ public class AgiSupportImpl extends AgiSupport {
         endpointsDao = SpringUtil.getBean(EndpointsDao.class);
     }
 
+    public boolean isAgent() {
+        String endpointName = StrUtil.subBetween(super.channel().getName(), "/", "-");
+        EndpointsDO endpoint = SpringUtil.getBean(EndpointsDao.class).getById(endpointName);
+
+        if (Fc.notNull(endpoint)) {
+            if (StringUtil.contains(endpoint.getSetVar(), AGENT_ID.getName())){
+                String routeId = super.getVariable(ROUTE_ID.getName());
+                return Fc.isBlank(routeId);
+            } else {
+                String agentId = super.getVariable(AGENT_ID.getName());
+                return Fc.isNotBlank(agentId);
+            }
+        }
+        return Fc.isNotBlank(super.getVariable(AGENT_ID.getName()));
+    }
+
     private UserIntent.Node.StartNode getStartNode() {
         if (startNode != null) {
             return startNode;

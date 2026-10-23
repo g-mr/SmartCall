@@ -6,7 +6,7 @@
 
     <groupId>com.qidiangk.smart</groupId>
     <artifactId>smart-call</artifactId>
-    <version>1.0.8</version>
+    <version>1.0.9</version>
     <packaging>pom</packaging>
 
     <name>SmartCall</name>
@@ -16,7 +16,7 @@
 
     <properties>
         <project.build.sourceEncoding>UTF-8</project.build.sourceEncoding>
-        <java.version>17</java.version>
+        <java.version>21</java.version>
         <maven.compiler.source>${java.version}</maven.compiler.source>
         <maven.compiler.target>${java.version}</maven.compiler.target>
         <top.jpower.version>3.0.7</top.jpower.version>
@@ -105,7 +105,17 @@
                     <version>${jib-maven-plugin.version}</version>
                     <configuration>
                         <from>
-                            <image>registry.cn-hangzhou.aliyuncs.com/dockerhub_mirror/java:17-anolis</image>
+                            <image>registry.cn-hangzhou.aliyuncs.com/dockerhub_mirror/java:21-anolis</image>
+                            <platforms>
+                                <platform>
+                                    <architecture>amd64</architecture>
+                                    <os>linux</os>
+                                </platform>
+                                <platform>
+                                    <architecture>arm64</architecture>
+                                    <os>linux</os>
+                                </platform>
+                            </platforms>
                         </from>
                         <to>
                             <image>${docker.registry}/${docker.image.prefix}/${project.build.finalName}</image>

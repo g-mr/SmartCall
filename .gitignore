@@ -45,6 +45,7 @@ build/
 ### Python (smart-aster/src/main/python) ###
 # 注意顺序：上面的 `!**/src/main/**` 会重新包含 src/main 下的文件，
 # 故 Python 相关排除规则必须放在它之后才能生效
+.hf/
 .venv/
 venv/
 __pycache__/

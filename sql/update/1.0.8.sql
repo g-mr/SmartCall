@@ -34,6 +34,7 @@ ALTER TABLE `ivr_out_calls` CONVERT TO CHARACTER SET utf8mb4 COLLATE utf8mb4_gen
 ALTER TABLE `phone_place` CONVERT TO CHARACTER SET utf8mb4 COLLATE utf8mb4_general_ci;
 ALTER TABLE `call_variable` CONVERT TO CHARACTER SET utf8mb4 COLLATE utf8mb4_general_ci;
 ALTER TABLE `call_agent` CONVERT TO CHARACTER SET utf8mb4 COLLATE utf8mb4_general_ci;
+ALTER TABLE `call_model_voice` CONVERT TO CHARACTER SET utf8mb4 COLLATE utf8mb4_general_ci;
 
 
 -- asterisk数据库执行
