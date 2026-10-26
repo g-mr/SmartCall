@@ -462,6 +462,10 @@ SmartCall 的成长离不开社区的每一份力量。无论是提交一个 Bug
 - **邮箱**：ding931226@yeah.net
 - **企业服务**：如需开箱即用的完整呼叫中心解决方案与技术支持，欢迎通过官网了解
 
+## 特别鸣谢
+[AtomGit](https://gitcode.com/ding1254646/SmartCall)： AtomGit 托管, 访问 https://gitcode.com/ding1254646/SmartCall 跳转
+
+
 ---
 
 <p align="center">
