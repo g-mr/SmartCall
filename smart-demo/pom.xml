@@ -103,24 +103,25 @@
             <plugin>
                 <groupId>org.springframework.boot</groupId>
                 <artifactId>spring-boot-maven-plugin</artifactId>
+                <version>${spring-boot.version}</version>
                 <configuration>
-                    <mainClass>top.jpower.boot.BootStartApplication</mainClass>
+                    <mainClass>com.smart.demo.BootStartApplication</mainClass>
                 </configuration>
-            </plugin>
-            <plugin>
-                <groupId>org.springframework.boot</groupId>
-                <artifactId>spring-boot-maven-plugin</artifactId>
-                <configuration>
-                    <skip>false</skip>
-                </configuration>
+                <executions>
+                    <execution>
+                        <goals>
+                            <goal>repackage</goal>
+                        </goals>
+                    </execution>
+                </executions>
             </plugin>
             <plugin>
                 <groupId>com.google.cloud.tools</groupId>
                 <artifactId>jib-maven-plugin</artifactId>
                 <configuration>
                     <container>
-                        <workingDirectory>/jpower/boot</workingDirectory>
-                        <mainClass>top.jpower.boot.BootStartApplication</mainClass>
+                        <workingDirectory>/smart/boot</workingDirectory>
+                        <mainClass>com.smart.demo.BootStartApplication</mainClass>
                         <ports>
                             <port>9999</port>
                         </ports>

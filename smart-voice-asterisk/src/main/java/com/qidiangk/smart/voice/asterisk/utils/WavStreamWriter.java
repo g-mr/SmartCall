@@ -1,4 +1,4 @@
-package com.qidiangk.smart.voice.asterisk.audio;
+package com.qidiangk.smart.voice.asterisk.utils;
 
 import java.io.IOException;
 import java.io.OutputStream;

@@ -107,7 +107,13 @@ asterisk:
 
 
 smart:
+  demo:
+    # Asterisk pjsip.conf 中用于拨打外部号码的 endpoint 名称
+    outbound-trunk: ${SMART_DEMO_OUTBOUND_TRUNK:}
   realtime:
+    telephone:
+      enabled: true
+      advertised-agi-url: agi://${ASTERISK_AGI_HOST:127.0.0.1}:${asterisk.agi.port}/realtime.agi
     routing:
       transport: ${SMART_REALTIME_ROUTING_TRANSPORT:local}
       node-id: ${SMART_REALTIME_NODE_ID:}
@@ -118,7 +124,7 @@ smart:
       livekit:
         url: ${CUSTOMIZE_LIVEKIT_URL:http://127.0.0.1:7880}   # LiveKit 服务端 API（Twirp/HTTP），不是 ws://
         api-key: ${CUSTOMIZE_LIVEKIT_API_KEY:devkey}
-        api-secret: ${CUSTOMIZE_LIVEKIT_API_SECRET:IWWfkAvduKXr_m6f1lnAI1aFbi7I95RCRIg6MqtLQU4}              # 无默认，必须用环境变量注入（勿写进被 git 跟踪的文件）
+        api-secret: ${CUSTOMIZE_LIVEKIT_API_SECRET:IWWfkAvduKXr_m6f1lnAI1aFbi7I95RCRIg6MqtLQU4}
         agent-name: ${CUSTOMIZE_LIVEKIT_AGENT_NAME:smartcall-agent}  # 须与 Python AGENT_NAME 一致
         sip-trunk: ${CUSTOMIZE_LIVEKIT_SIP_TRUNK:livekit-trunk}   # = Asterisk pjsip.conf 里的 [livekit-trunk] endpoint 名
         dial-timeout-seconds: 30

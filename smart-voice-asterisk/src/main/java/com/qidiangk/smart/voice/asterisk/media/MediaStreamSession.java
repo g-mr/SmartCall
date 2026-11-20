@@ -3,7 +3,7 @@ package com.qidiangk.smart.voice.asterisk.media;
 import cn.hutool.core.io.IoUtil;
 import cn.hutool.core.thread.ThreadUtil;
 import lombok.extern.slf4j.Slf4j;
-import com.qidiangk.smart.voice.asterisk.audio.WavStreamWriter;
+import com.qidiangk.smart.voice.asterisk.utils.WavStreamWriter;
 
 import java.io.IOException;
 import java.io.InputStream;
@@ -17,20 +17,6 @@ import java.util.function.Consumer;
 
 /**
  * 实时媒体流会话
- * <br />
- * 一通电话对应一个会话，是 {@link AudioSocketConnection} 之上的传输门面，
- * 只负责原始音频流的收发与播放控制，不依赖任何 ASR/TTS 客户端：
- * <ul>
- *   <li><b>收听</b>：{@link #addRawAudioListener} / {@link #capture} 直接获取 8kHz 16位线性 PCM，
- *       多个监听器可同时挂载，用于 ASR 投喂、录音、转存、对接第三方实时语音模型等</li>
- *   <li><b>推送</b>：{@link #pump} 将任意来源的 PCM 流经重采样、20ms 分帧、节奏控制后推送到 Asterisk；
- *       {@link #createPlayer} 提供异步队列式播放器，供外部音频源（如端到端大模型输出）写入</li>
- * </ul>
- * <br />
- * <b>背压控制</b>：调用方以有界管道衔接音频源与 {@link #pump}，网络发送变慢时管道写满，
- * 自然反压到音频源线程，不会造成内存无限增长。
- * <br />
- * <b>打断控制</b>：全双工流天然支持，调用 {@link #stopPlay()} 即停止向通道推送音频，无需 AMI 干预。
  *
  * @author mr.g
  */
@@ -134,9 +120,8 @@ public class MediaStreamSession implements AutoCloseable {
      *
      * @param pcmInput       PCM 音频输入流，读完（EOF）即播放结束
      * @param sourceSampleRate 源音频采样率（Hz）
-     * @param interruptible  是否允许外部打断（为 true 时可通过 {@link #stopPlay()} 打断）
      */
-    public synchronized void pump(InputStream pcmInput, int sourceSampleRate, boolean interruptible) {
+    public synchronized void pump(InputStream pcmInput, int sourceSampleRate) {
         if (isClosed()) {
             return;
         }
