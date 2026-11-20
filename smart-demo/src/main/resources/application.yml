@@ -1,0 +1,129 @@
+#通用配置
+server:
+  port: 9999
+  undertow:
+    # 设置IO线程数, 它主要执行非阻塞的任务,它们会负责多个连接, 默认设置每个CPU核心一个线程
+    threads:
+      io: 4
+      # 阻塞任务线程池, 当执行类似servlet请求阻塞操作, undertow会从这个线程池中取得线程,它的值设置取决于系统的负载
+      worker: 20
+    # 以下的配置会影响buffer,这些buffer会用于服务器连接的IO操作
+    buffer-size: 1024
+    # 是否分配的直接内存
+    direct-buffers: true
+    accesslog:
+      enabled: true
+      dir: logs
+
+spring:
+  task:
+    execution:
+      pool:
+        core-size: 8
+        max-size: 32
+        queue-capacity: 200
+        keep-alive: 60s
+      thread-name-prefix: smart-async-
+      shutdown:
+        await-termination: true
+        await-termination-period: 60s
+  data:
+    redis:
+      ##redis 单机环境配置
+      host: ${REDIS_HOST:127.0.0.1}
+      password: ${REDIS_PASSWORD:123456}
+      port: ${REDIS_PORT:6379}
+      database: ${REDIS_DATABASE:0}
+      ##redis 集群环境配置
+    #    cluster:
+    #      nodes:
+    #        - 127.0.0.1:6379
+    #        - 127.0.0.1:6378
+    #        - 127.0.0.1:6377
+    #      commandTimeout: 5000
+
+
+management:
+  endpoint:
+    shutdown:
+      #开启端点
+      access: unrestricted
+    health:
+      show-details: always
+  endpoints:
+    web:
+      exposure:
+        #开启所有接口
+        include: "*"
+
+jpower:
+  server: BOOT
+  demo:
+    enable: ${JPOWER_DEMO_ENABLE:false}
+  log:
+    mode: file
+  #    elk:
+  #      destination: localhost:9000
+  tenant:
+    # 是否启用多租户
+    enable: ${JPOWER_TENANT_ENABLE:true}
+  ##   不进行多租户过滤的表
+  #    excludeTables:
+  #      - tb_core_table
+  redis:
+    log: false
+  #  mybatis:
+  #    sql:
+  #      print: false
+
+
+logging:
+  level:
+    io.undertow: warn
+    org.asteriskjava.manager.util.EventAttributesHelper: error
+    org.asteriskjava.manager: info
+    org.asteriskjava: info
+
+
+asterisk:
+  transport: transport-udp
+  media:
+    stream:
+      host: ${ASTERISK_MEDIA_HOST:host.docker.internal}    # Asterisk 可访问的本服务地址（跨机部署必配）
+      port: ${ASTERISK_MEDIA_PORT:8091}             # 监听端口
+      connect-timeout: 5000  # 会话建立超时(ms)
+  ami:
+    host: ${ASTERISK_AMI_HOST:127.0.0.1}
+    port: ${ASTERISK_AMI_PORT:5038}
+    username: ${ASTERISK_AMI_USERNAME:admin}
+    password: ${ASTERISK_AMI_PASSWORD:a1b2c3}
+    event: true
+  agi:
+    port: ${ASTERISK_AGI_PORT:4573}
+  context:
+    out: outbound-dialer # 呼出上下文名称
+    in: inbound-dialer # 呼入上下文名称
+    exten: robot
+
+
+smart:
+  realtime:
+    routing:
+      transport: ${SMART_REALTIME_ROUTING_TRANSPORT:local}
+      node-id: ${SMART_REALTIME_NODE_ID:}
+      signature-secret: ${SMART_REALTIME_SIGNATURE_SECRET:}
+      cluster-namespace: ${SMART_REALTIME_CLUSTER_NAMESPACE:smart}
+      asterisk-id: ${SMART_REALTIME_ASTERISK_ID:${asterisk.ami.host:default}_${asterisk.ami.port:5038}}
+    customize:
+      livekit:
+        url: ${CUSTOMIZE_LIVEKIT_URL:http://127.0.0.1:7880}   # LiveKit 服务端 API（Twirp/HTTP），不是 ws://
+        api-key: ${CUSTOMIZE_LIVEKIT_API_KEY:devkey}
+        api-secret: ${CUSTOMIZE_LIVEKIT_API_SECRET:IWWfkAvduKXr_m6f1lnAI1aFbi7I95RCRIg6MqtLQU4}              # 无默认，必须用环境变量注入（勿写进被 git 跟踪的文件）
+        agent-name: ${CUSTOMIZE_LIVEKIT_AGENT_NAME:smartcall-agent}  # 须与 Python AGENT_NAME 一致
+        sip-trunk: ${CUSTOMIZE_LIVEKIT_SIP_TRUNK:livekit-trunk}   # = Asterisk pjsip.conf 里的 [livekit-trunk] endpoint 名
+        dial-timeout-seconds: 30
+        room-empty-timeout-seconds: 360
+        room-departure-timeout-seconds: 360
+        api-timeout-ms: 5000
+        access-token-ttl-seconds: 300
+

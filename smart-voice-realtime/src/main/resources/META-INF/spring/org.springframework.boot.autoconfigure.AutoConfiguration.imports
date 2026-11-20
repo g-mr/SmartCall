@@ -1,0 +1,8 @@
+com.qidiangk.smart.voice.realtime.config.RealtimeAutoConfiguration
+com.qidiangk.smart.voice.realtime.config.RealtimeRoutingAutoConfiguration
+com.qidiangk.smart.voice.realtime.config.RealtimeRedisRoutingAutoConfiguration
+com.qidiangk.smart.voice.realtime.config.RealtimeTelephoneAutoConfiguration
+com.qidiangk.smart.voice.realtime.config.RealtimeRemoteAgentAutoConfiguration
+com.qidiangk.smart.voice.realtime.config.RealtimeRemoteRedisAutoConfiguration
+com.qidiangk.smart.voice.realtime.config.RealtimeEmbeddedWsAutoConfiguration
+com.qidiangk.smart.voice.realtime.config.RealtimeServletWsAutoConfiguration

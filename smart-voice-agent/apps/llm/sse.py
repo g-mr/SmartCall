@@ -1,0 +1,92 @@
+"""HTTP SSE transport for LLM providers that use the LiveKit stream contract."""
+
+import json
+import ssl
+from collections.abc import AsyncIterable, AsyncIterator
+from contextlib import aclosing
+from typing import Any
+
+import aiohttp
+import certifi
+from livekit.agents import APIConnectionError, APIStatusError, APITimeoutError, llm
+from livekit.agents.types import APIConnectOptions
+
+
+async def _events(lines: AsyncIterable[bytes]) -> AsyncIterator[dict[str, Any]]:
+    data = []
+    async for line in lines:
+        line = line.rstrip(b"\r\n")
+        if line.startswith(b"data:"):
+            data.append(line[5:].lstrip(b" "))
+        elif not line and data:
+            payload = b"\n".join(data)
+            data.clear()
+            if payload == b"[DONE]":
+                return
+            event = json.loads(payload)
+            if not isinstance(event, dict):
+                raise ValueError("expected a JSON object")
+            yield event
+
+
+class SSELLM(llm.LLM):
+    def __init__(self, *, model: str, endpoint: str, api_key: str,
+                 headers: dict[str, str] | None = None) -> None:
+        super().__init__()
+        self._model = model
+        self._endpoint = endpoint
+        self._client = aiohttp.ClientSession(
+            connector=aiohttp.TCPConnector(ssl=ssl.create_default_context(cafile=certifi.where())),
+            headers={"Authorization": f"Bearer {api_key}", "Accept": "text/event-stream", **(headers or {})},
+        )
+
+    @property
+    def model(self) -> str:
+        return self._model
+
+    def _check_response_status(self, response: aiohttp.ClientResponse) -> None:
+        status = response.status
+        if status == 200:
+            return
+        message = f"{self.provider} LLM request failed"
+        if status == 401:
+            message = f"{self.provider} LLM authentication failed. Check the API key configured for this model"
+        raise APIStatusError(
+            message, status_code=status, request_id=response.headers.get("x-request-id"),
+            retryable=status in (408, 429) or status >= 500,
+        )
+
+    async def aclose(self) -> None:
+        await super().aclose()
+        await self._client.close()
+
+
+class SSEStream(llm.LLMStream):
+    def __init__(self, model: SSELLM, *, chat_ctx: llm.ChatContext, tools: list[llm.Tool],
+                 conn_options: APIConnectOptions, payload: dict[str, Any]) -> None:
+        self._model = model
+        self._payload = payload
+        super().__init__(model, chat_ctx=chat_ctx, tools=tools, conn_options=conn_options)
+        self._retry_on_chunk_sent = False
+
+    async def _run(self) -> None:
+        provider = self._model.provider
+        timeout = aiohttp.ClientTimeout(sock_connect=self._conn_options.timeout,
+                                        sock_read=self._conn_options.timeout)
+        try:
+            async with self._model._client.post(self._model._endpoint, json=self._payload,
+                                                timeout=timeout, allow_redirects=False) as response:
+                self._model._check_response_status(response)
+                if response.content_type != "text/event-stream":
+                    raise APIStatusError(f"{provider} LLM did not return SSE", retryable=False)
+                async with aclosing(_events(response.content)) as events:
+                    await self._consume(events)
+        except TimeoutError:
+            raise APITimeoutError() from None
+        except aiohttp.ClientError:
+            raise APIConnectionError(f"{provider} LLM connection failed") from None
+        except (TypeError, ValueError, KeyError, AttributeError):
+            raise APIStatusError(f"Invalid {provider} LLM stream event", retryable=False) from None
+
+    async def _consume(self, events: AsyncIterable[dict[str, Any]]) -> None:
+        raise NotImplementedError

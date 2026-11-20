@@ -1,0 +1,14 @@
+.venv
+.idea
+__pycache__
+*.py[cod]
+.env
+.pytest_cache
+.mypy_cache
+.ruff_cache
+.cache
+.hf
+wheels
+dist
+tests
+*.log

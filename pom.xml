@@ -1,71 +1,47 @@
 <?xml version="1.0" encoding="UTF-8"?>
 <project xmlns="http://maven.apache.org/POM/4.0.0"
          xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
-         xsi:schemaLocation="http://maven.apache.org/POM/4.0.0 http://maven.apache.org/xsd/maven-4.0.0.xsd">
+         xsi:schemaLocation="http://maven.apache.org/POM/4.0.0 https://maven.apache.org/xsd/maven-4.0.0.xsd">
     <modelVersion>4.0.0</modelVersion>
-
     <groupId>com.qidiangk.smart</groupId>
-    <artifactId>smart-call</artifactId>
-    <version>1.0.9</version>
+    <artifactId>smart-voice</artifactId>
+    <version>2.0.0</version>
+    <name>Smart Voice</name>
     <packaging>pom</packaging>
-
-    <name>SmartCall</name>
-    <description>
-        SmartCall 呼叫中心
-    </description>
+    <description>可复用的语音会话框架：电话接入、媒体处理与实时智能体编排</description>
 
     <properties>
         <project.build.sourceEncoding>UTF-8</project.build.sourceEncoding>
         <java.version>21</java.version>
-        <maven.compiler.source>${java.version}</maven.compiler.source>
-        <maven.compiler.target>${java.version}</maven.compiler.target>
-        <top.jpower.version>3.0.7</top.jpower.version>
-
+        <top.jpower.version>3.0.8</top.jpower.version>
+        <spring-boot.version>3.5.8</spring-boot.version>
+        <lombok.version>1.18.42</lombok.version>
+        <auto.service.version>1.1.1</auto.service.version>
         <maven-compiler-plugin.version>3.14.1</maven-compiler-plugin.version>
         <maven-resources.version>3.4.0</maven-resources.version>
-        <jib-maven-plugin.version>3.5.1</jib-maven-plugin.version>
-        <spring-boot.version>3.5.8</spring-boot.version>
-        <mybatis-flex.version>1.11.5</mybatis-flex.version>
-        <auto.service.version>1.1.1</auto.service.version>
-
-        <easy-captcha.version>1.6.2</easy-captcha.version>
-        <spring-boot-admin.version>3.5.6</spring-boot-admin.version>
-        <fastdfs.version>1.27.2</fastdfs.version>
-        <aliyun.sms.version>4.3.1</aliyun.sms.version>
-        <aliyun.oss.version>3.18.3</aliyun.oss.version>
-        <qiniu.oss.version>7.19.0</qiniu.oss.version>
-        <amazon.s3.version>2.29.32</amazon.s3.version>
-        <deploy.version>3.1.2</deploy.version>
-
-        <docker.image.prefix>smartaster</docker.image.prefix>
-        <docker.registry>docker.qidiangk.com</docker.registry>
     </properties>
 
     <modules>
-        <module>smart-api</module>
-        <module>smart-auth</module>
-        <module>smart-gateway</module>
-        <module>smart-upms</module>
-        <module>smart-ops</module>
-        <module>smart-common</module>
-        <module>smart-boot</module>
-        <module>smart-aster</module>
-        <module>smart-maxkb</module>
+        <module>smart-voice-asterisk</module>
+        <module>smart-voice-realtime</module>
+        <module>smart-demo</module>
     </modules>
 
     <dependencies>
-
         <dependency>
             <groupId>org.projectlombok</groupId>
             <artifactId>lombok</artifactId>
             <scope>provided</scope>
         </dependency>
-
+        <dependency>
+            <groupId>org.springframework.boot</groupId>
+            <artifactId>spring-boot-configuration-processor</artifactId>
+            <optional>true</optional>
+        </dependency>
     </dependencies>
 
     <dependencyManagement>
         <dependencies>
-
             <dependency>
                 <groupId>top.jpower</groupId>
                 <artifactId>jpower-core-dependencies</artifactId>
@@ -73,112 +49,16 @@
                 <type>pom</type>
                 <scope>import</scope>
             </dependency>
-
         </dependencies>
     </dependencyManagement>
 
     <build>
-
-        <pluginManagement>
-            <plugins>
-                <plugin>
-                    <groupId>org.springframework.boot</groupId>
-                    <artifactId>spring-boot-maven-plugin</artifactId>
-                    <version>${spring-boot.version}</version>
-                    <configuration>
-                        <classifier>exec</classifier>
-                        <!--生成可执行jar的名称-->
-                        <finalName>${project.build.finalName}</finalName>
-                    </configuration>
-                    <executions>
-                        <execution>
-                            <goals>
-                                <goal>repackage</goal>
-                            </goals>
-                        </execution>
-                    </executions>
-                </plugin>
-                <!-- docker -->
-                <plugin>
-                    <groupId>com.google.cloud.tools</groupId>
-                    <artifactId>jib-maven-plugin</artifactId>
-                    <version>${jib-maven-plugin.version}</version>
-                    <configuration>
-                        <from>
-                            <image>registry.cn-hangzhou.aliyuncs.com/dockerhub_mirror/java:21-anolis</image>
-                            <platforms>
-                                <platform>
-                                    <architecture>amd64</architecture>
-                                    <os>linux</os>
-                                </platform>
-                                <platform>
-                                    <architecture>arm64</architecture>
-                                    <os>linux</os>
-                                </platform>
-                            </platforms>
-                        </from>
-                        <to>
-                            <image>${docker.registry}/${docker.image.prefix}/${project.build.finalName}</image>
-                            <tags>
-                                <tag>${project.version}</tag>
-                            </tags>
-                        </to>
-                        <container>
-                            <environment>
-                                <TZ>Asia/Shanghai</TZ>
-                                <!--记得换成 skywalking 容器地址-->
-                                <SW_AGENT_COLLECTOR_BACKEND_SERVICES>127.0.0.1:11800</SW_AGENT_COLLECTOR_BACKEND_SERVICES>
-                                <SW_AGENT_NAME>${project.build.finalName}</SW_AGENT_NAME>
-                            </environment>
-                            <args>
-                                <arg>--spring.profiles.active=test</arg>
-                            </args>
-                            <creationTime>USE_CURRENT_TIMESTAMP</creationTime>
-                        </container>
-                    </configuration>
-                </plugin>
-
-                <plugin>
-                    <groupId>org.apache.maven.plugins</groupId>
-                    <artifactId>maven-resources-plugin</artifactId>
-                    <version>${maven-resources.version}</version>
-                </plugin>
-
-            </plugins>
-        </pluginManagement>
-
         <plugins>
-            <plugin>
-                <groupId>org.apache.maven.plugins</groupId>
-                <artifactId>maven-deploy-plugin</artifactId>
-                <version>${deploy.version}</version>
-                <configuration>
-                    <skip>true</skip>
-                </configuration>
-            </plugin>
-            <plugin>
-                <groupId>org.springframework.boot</groupId>
-                <artifactId>spring-boot-maven-plugin</artifactId>
-                <configuration>
-                    <skip>true</skip>
-                </configuration>
-            </plugin>
-
-            <plugin>
-                <groupId>com.google.cloud.tools</groupId>
-                <artifactId>jib-maven-plugin</artifactId>
-                <configuration>
-                    <skip>true</skip>
-                </configuration>
-            </plugin>
-
             <plugin>
                 <groupId>org.apache.maven.plugins</groupId>
                 <artifactId>maven-compiler-plugin</artifactId>
                 <version>${maven-compiler-plugin.version}</version>
                 <configuration>
-                    <source>${java.version}</source>
-                    <target>${java.version}</target>
                     <release>${java.version}</release>
                     <encoding>${project.build.sourceEncoding}</encoding>
                     <compilerArgs>
@@ -188,49 +68,49 @@
                         <path>
                             <groupId>org.projectlombok</groupId>
                             <artifactId>lombok</artifactId>
-                            <version>1.18.42</version>
-                        </path>
-                        <path>
-                            <groupId>com.mybatis-flex</groupId>
-                            <artifactId>mybatis-flex-processor</artifactId>
-                            <version>${mybatis-flex.version}</version>
+                            <version>${lombok.version}</version>
                         </path>
                         <path>
                             <groupId>com.google.auto.service</groupId>
                             <artifactId>auto-service</artifactId>
                             <version>${auto.service.version}</version>
                         </path>
+                        <path>
+                            <groupId>org.springframework.boot</groupId>
+                            <artifactId>spring-boot-configuration-processor</artifactId>
+                            <version>${spring-boot.version}</version>
+                        </path>
                     </annotationProcessorPaths>
                     <debug>false</debug>
                 </configuration>
             </plugin>
-
+            <plugin>
+                <groupId>org.apache.maven.plugins</groupId>
+                <artifactId>maven-resources-plugin</artifactId>
+                <version>${maven-resources.version}</version>
+            </plugin>
+            <plugin>
+                <groupId>com.google.cloud.tools</groupId>
+                <artifactId>jib-maven-plugin</artifactId>
+                <version>3.5.1</version>
+                <configuration>
+                    <skip>true</skip>
+                </configuration>
+            </plugin>
         </plugins>
-        <testResources>
-            <testResource>
-                <directory>src/test/resources</directory>
-                <filtering>true</filtering>
-            </testResource>
-        </testResources>
     </build>
 
-    <!-- 指定 Maven 源 -->
     <repositories>
         <repository>
             <id>aliyunmaven</id>
-            <name>aliyun</name>
             <url>https://maven.aliyun.com/repository/public</url>
         </repository>
-
         <repository>
             <id>huaweicloud</id>
-            <name>huawei</name>
             <url>https://mirrors.huaweicloud.com/repository/maven/</url>
         </repository>
-
         <repository>
             <id>spring-milestones</id>
-            <name>Spring Milestones</name>
             <url>https://repo.spring.io/milestone</url>
             <snapshots>
                 <enabled>false</enabled>
@@ -238,12 +118,10 @@
         </repository>
         <repository>
             <id>spring-snapshots</id>
-            <name>Spring Snapshots</name>
             <url>https://repo.spring.io/snapshot</url>
             <releases>
                 <enabled>false</enabled>
             </releases>
         </repository>
     </repositories>
-
 </project>

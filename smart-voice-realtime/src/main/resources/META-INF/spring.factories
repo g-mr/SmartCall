@@ -1,0 +1,2 @@
+org.springframework.boot.autoconfigure.AutoConfigurationImportFilter=\
+com.qidiangk.smart.voice.realtime.config.AsteriskInfrastructureImportFilter
