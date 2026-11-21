@@ -1,6 +1,7 @@
 package com.qidiangk.smart.voice.asterisk.agi.strategy;
 
 import cn.hutool.core.map.MapUtil;
+import cn.hutool.core.util.StrUtil;
 import org.asteriskjava.fastagi.AgiChannel;
 import org.asteriskjava.fastagi.AgiRequest;
 import org.asteriskjava.fastagi.AgiScript;
@@ -16,6 +17,9 @@ public class SmartAgiMappingStrategy implements MappingStrategy {
     }
 
     private String getKey(String script){
+        if (StrUtil.isEmpty(script)) {
+            return StrUtil.EMPTY;
+        }
         if (script.contains(".")) {
             script = script.substring(0, script.indexOf("."));
         }

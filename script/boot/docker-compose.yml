@@ -152,8 +152,8 @@ services:
       - ./logs/aicc/:/smart/boot/logs/
     ports:
       - "9999:9999"
-#      - "4573:4573"
-#      - "8091:8091"
+      - "4573:4573"
+      - "8091:8091"
     networks:
       - smart_net
 
