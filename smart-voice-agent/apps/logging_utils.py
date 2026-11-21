@@ -16,13 +16,16 @@
 from __future__ import annotations
 
 import asyncio
+import atexit
 import contextvars
 import json
 import logging
 import os
+import queue
 import re
 import time
 from dataclasses import dataclass, field
+from logging.handlers import QueueHandler, QueueListener
 from pathlib import Path
 
 from livekit.agents.metrics import AgentMetrics, EOUMetrics, LLMMetrics, TTSMetrics
@@ -83,8 +86,8 @@ class _RecordIdFilter(logging.Filter):
 
 _record_id_filter = _RecordIdFilter()
 
-# 全量日志文件 handler（每进程一个，setup_logging 可重复调用）
-_file_handler: logging.FileHandler | None = None
+# 全量日志写入器（每进程一个，setup_logging 可重复调用）
+_file_listener: QueueListener | None = None
 
 # LogRecord 自带字段集合，用于剥出 livekit.agents 通过 extra= 附带的上下文
 _RECORD_BUILTINS = set(vars(logging.makeLogRecord({}))) | {"asctime", "message", "record_id"}
@@ -122,7 +125,7 @@ def setup_logging(level: int | None = None, *, console: bool | None = None) -> N
 
     console=False 表示不主动建控制台 handler（livekit cli 稍后会自己装）。
     """
-    global _file_handler
+    global _file_listener
     root = logging.getLogger()
     if level is None:
         level = getattr(logging, os.getenv("LOG_CONSOLE_LEVEL", "INFO").upper(), logging.INFO)
@@ -135,17 +138,23 @@ def setup_logging(level: int | None = None, *, console: bool | None = None) -> N
     # warnings.warn(...)（deprecation、asyncio 警告等）也进日志
     logging.captureWarnings(True)
 
-    # 1) 文件 handler：每进程只装一次，DEBUG 全量落盘
-    if _file_handler is None:
+    # 1) DEBUG 全量落盘。Docker 的挂载目录写入较慢时，文件 I/O 不占用音频事件循环。
+    if _file_listener is None:
         log_dir = Path(os.getenv("LOG_DIR", "logs"))
         log_dir.mkdir(parents=True, exist_ok=True)
         fpath = log_dir / f"agent_{time.strftime('%Y%m%d_%H%M%S')}_pid{os.getpid()}.log"
         fh = logging.FileHandler(fpath, encoding="utf-8")
         fh.setLevel(logging.DEBUG)
         fh.setFormatter(_ExtraFormatter(**_FMT_KWARGS))
-        fh.addFilter(_record_id_filter)
-        root.addHandler(fh)
-        _file_handler = fh
+        records = queue.SimpleQueue()
+        handler = QueueHandler(records)
+        handler.setLevel(logging.DEBUG)
+        handler.addFilter(_record_id_filter)
+        _file_listener = QueueListener(records, fh)
+        _file_listener.start()
+        atexit.register(fh.close)
+        atexit.register(_file_listener.stop)
+        root.addHandler(handler)
         logger.info("【日志】全量日志（DEBUG+extra）落盘：%s", fpath)
 
     # 2) 控制台 handler：cli 装过就复用（只压级别，不动它的格式），没有就自建
