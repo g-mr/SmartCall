@@ -28,20 +28,12 @@
             <artifactId>jpower-core-exception</artifactId>
         </dependency>
 
-<!--        <dependency>-->
-<!--            <groupId>top.jpower</groupId>-->
-<!--            <artifactId>jpower-core-auth</artifactId>-->
-<!--        </dependency>-->
 
         <dependency>
             <groupId>top.jpower</groupId>
             <artifactId>jpower-core-boot</artifactId>
         </dependency>
 
-<!--        <dependency>-->
-<!--            <groupId>top.jpower</groupId>-->
-<!--            <artifactId>jpower-core-swagger</artifactId>-->
-<!--        </dependency>-->
 
         <dependency>
             <groupId>top.jpower</groupId>
@@ -63,21 +55,6 @@
             <artifactId>smart-voice-realtime</artifactId>
             <version>2.0.0</version>
         </dependency>
-
-<!--        <dependency>-->
-<!--            <groupId>top.jpower</groupId>-->
-<!--            <artifactId>jpower-core-dbs</artifactId>-->
-<!--        </dependency>-->
-
-<!--        <dependency>-->
-<!--            <groupId>top.jpower</groupId>-->
-<!--            <artifactId>jpower-core-ai</artifactId>-->
-<!--        </dependency>-->
-
-<!--        <dependency>-->
-<!--            <groupId>com.alibaba.cloud.ai</groupId>-->
-<!--            <artifactId>spring-ai-alibaba-starter-dashscope</artifactId>-->
-<!--        </dependency>-->
 
     </dependencies>
 

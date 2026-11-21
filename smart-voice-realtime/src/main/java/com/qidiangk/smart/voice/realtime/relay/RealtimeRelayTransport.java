@@ -3,7 +3,9 @@ package com.qidiangk.smart.voice.realtime.relay;
 import lombok.extern.slf4j.Slf4j;
 import top.jpower.core.util.utils.Fc;
 
+import java.util.ArrayDeque;
 import java.util.Map;
+import java.util.Queue;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.atomic.AtomicLong;
 import java.util.function.Consumer;
@@ -122,12 +124,7 @@ public class RealtimeRelayTransport {
             log.warn("[Relay] 发布上行但 holder 未绑定: session={}", sessionId);
             return;
         }
-        RealtimeRelayMessage msg = build(sessionId, epoch, relay.upSendSeq.incrementAndGet(), payload);
-        if (relay.upHandler != null) {
-            onReceived(relay, msg, true); // X==Z：owner 在本进程，短路免 Redis 跳
-        } else {
-            binder.publish(upChannel(sessionId), msg);
-        }
+        publish(relay, epoch, payload, true);
     }
 
     /**
@@ -140,13 +137,51 @@ public class RealtimeRelayTransport {
             log.warn("[Relay] 发布下行但 owner 未绑定: session={}", sessionId);
             return;
         }
-        RealtimeRelayMessage msg = build(sessionId, epoch, relay.dnSendSeq.incrementAndGet(), payload);
-        if (relay.downHandler != null) {
-            onReceived(relay, msg, false); // X==Z：holder 在本进程，短路免 Redis 跳
-        } else {
-            binder.publish(dnChannel(sessionId), msg);
+        publish(relay, epoch, payload, false);
+    }
+
+    /** Allocate and enqueue atomically, then deliver serially without holding a lock across handlers. */
+    private void publish(SessionRelay relay, long epoch, String payload, boolean up) {
+        synchronized (relay) {
+            long seq = (up ? relay.upSendSeq : relay.dnSendSeq).incrementAndGet();
+            relay.pending.add(new PendingPublication(build(relay.sessionId, epoch, seq, payload), up));
+            if (relay.publishing) {
+                return;
+            }
+            relay.publishing = true;
+        }
+        RuntimeException failure = null;
+        while (true) {
+            PendingPublication pending;
+            synchronized (relay) {
+                pending = relay.pending.poll();
+                if (pending == null) {
+                    relay.publishing = false;
+                    if (failure != null) {
+                        throw failure;
+                    }
+                    return;
+                }
+            }
+            try {
+                Consumer<RealtimeRelayMessage> handler = pending.up ? relay.upHandler : relay.downHandler;
+                if (handler != null) {
+                    onReceived(relay, pending.message, pending.up);
+                } else {
+                    binder.publish(pending.up ? upChannel(relay.sessionId) : dnChannel(relay.sessionId), pending.message);
+                }
+            } catch (RuntimeException error) {
+                // A failing callback must not strand concurrently queued control messages.
+                if (failure == null) {
+                    failure = error;
+                } else if (failure != error) {
+                    failure.addSuppressed(error);
+                }
+            }
         }
     }
+
+    private record PendingPublication(RealtimeRelayMessage message, boolean up) { }
 
     /** 解绑会话中继（通话收尾／WS 关闭）：退订上下行频道并移除状态；幂等。 */
     public void unbind(String sessionId) {
@@ -233,6 +268,9 @@ public class RealtimeRelayTransport {
         /** 接收水位：owner 收 up、holder 收 dn。 */
         private final AtomicLong upRecvSeq = new AtomicLong();
         private final AtomicLong dnRecvSeq = new AtomicLong();
+        /** Publication ordering also covers reentrant up→down callbacks without nested locks. */
+        private final Queue<PendingPublication> pending = new ArrayDeque<>();
+        private boolean publishing;
 
         SessionRelay(String sessionId) {
             this.sessionId = sessionId;

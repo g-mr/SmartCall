@@ -42,3 +42,6 @@ class DashScopeLLMFactory(LLMFactory):
             model=cfg.model, endpoint=endpoint, api_key=cfg.auth.api_key.get_secret_value(),
             params=generation_parameters(cfg.params), multimodal=urlsplit(endpoint).path == _MULTIMODAL_PATH,
         )
+
+    async def prewarm(self, component: DashScopeLLM) -> None:
+        await component.prewarm_connection()

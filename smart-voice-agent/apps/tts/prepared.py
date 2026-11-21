@@ -30,7 +30,10 @@ class _Preparation:
 
 
 class PreparedSynthesis:
-    def __init__(self) -> None:
+    def __init__(self, *, ttl_seconds: float = _PREPARATION_TTL_SECONDS) -> None:
+        if ttl_seconds <= 0:
+            raise ValueError("TTS preparation lifetime must be positive")
+        self._ttl_seconds = ttl_seconds
         self._pending: _Preparation | None = None
         self._closing: set[asyncio.Task[None]] = set()
 
@@ -57,7 +60,7 @@ class PreparedSynthesis:
         except Exception as error:
             logger.warning("【TTS】预建会话失败，使用常规合成 error=%s", type(error).__name__)
             return
-        expiry = asyncio.get_running_loop().call_later(_PREPARATION_TTL_SECONDS, self.discard_pending)
+        expiry = asyncio.get_running_loop().call_later(self._ttl_seconds, self.discard_pending)
         self._pending = _Preparation(handle, model, stream, expiry)
         handle.add_done_callback(self._release_owner)
 

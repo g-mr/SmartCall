@@ -94,6 +94,24 @@
                 <artifactId>jib-maven-plugin</artifactId>
                 <version>3.5.1</version>
                 <configuration>
+                    <from>
+                        <image>registry.cn-hangzhou.aliyuncs.com/dockerhub_mirror/java:21-anolis</image>
+                    </from>
+                    <to>
+                        <image>smart/${project.build.finalName}</image>
+                        <tags>
+                            <tag>${project.version}</tag>
+                        </tags>
+                    </to>
+                    <container>
+                        <environment>
+                            <TZ>Asia/Shanghai</TZ>
+                        </environment>
+                        <args>
+                            <arg>--spring.profiles.active=test</arg>
+                        </args>
+                        <creationTime>USE_CURRENT_TIMESTAMP</creationTime>
+                    </container>
                     <skip>true</skip>
                 </configuration>
             </plugin>

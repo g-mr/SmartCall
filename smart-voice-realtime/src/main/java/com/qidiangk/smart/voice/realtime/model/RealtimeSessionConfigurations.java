@@ -1,6 +1,6 @@
 package com.qidiangk.smart.voice.realtime.model;
 
-import java.util.HashSet;
+import java.util.EnumSet;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
@@ -18,7 +18,11 @@ public final class RealtimeSessionConfigurations {
         if (source.getModels() != null) {
             for (var model : source.getModels()) {
                 if (model == null) { throw new IllegalArgumentException("模型 DTO 不能为空"); }
-                json(model.getAuthConfig(), 0); json(model.getParams(), 0);
+                if (model.getAuthConfig() != null) {
+                    json(model.getAuthConfig().getCredentials(), 0);
+                    json(model.getAuthConfig().getOptions(), 0);
+                }
+                json(model.getParams(), 0);
             }
         }
         final RealtimeSessionConfig config;
@@ -33,33 +37,31 @@ public final class RealtimeSessionConfigurations {
         if (config.getModelParams() == null) { config.setModelParams(Map.of()); }
         if (config.getRuntimeConfig() == null) { config.setRuntimeConfig(Map.of()); }
         applyRuntime(config);
-        var slots = new HashSet<String>();
+        var slots = EnumSet.noneOf(ModelSlot.class);
         for (var model : config.getModels()) {
-            String slot = model.getSlot();
+            ModelSlot slot = model.getSlot();
             if (slot == null) { throw new IllegalArgumentException("模型 DTO 缺少 slot"); }
-            slot = slot.toLowerCase(java.util.Locale.ROOT);
-            if (slot.equals("stt")) { slot = "asr"; }
-            if (!List.of("realtime", "asr", "llm", "tts").contains(slot) || !slots.add(slot)) {
+            if (!slots.add(slot)) {
                 throw new IllegalArgumentException("模型槽位无效或重复");
             }
-            model.setSlot(slot);
         }
         if (config.getExecutionMode() == ExecutionMode.PYTHON_AGENT) {
-            if (!slots.equals(java.util.Set.of("asr", "llm", "tts"))) {
+            if (!slots.equals(EnumSet.of(ModelSlot.ASR, ModelSlot.LLM, ModelSlot.TTS))) {
                 throw new IllegalArgumentException("Python Agent 必须提供 asr/llm/tts 三个模型 DTO");
             }
             config.setProvider("customize");
             for (var model : config.getModels()) {
-                require(model.getProvider(), "模型 provider"); require(model.getModel(), "模型名称");
+                if (model.getProvider() == null) { throw new IllegalArgumentException("模型 DTO 缺少 provider"); }
+                require(model.getModel(), "模型名称");
                 require(model.getEndpoint(), "Python 模型 endpoint");
             }
         } else {
-            if (!slots.isEmpty() && !slots.equals(java.util.Set.of("realtime"))) {
+            if (!slots.isEmpty() && !slots.equals(EnumSet.of(ModelSlot.REALTIME))) {
                 throw new IllegalArgumentException("Java 端到端模式仅使用 realtime 模型槽");
             }
-            var model = config.boundModel("realtime");
+            var model = config.boundModel(ModelSlot.REALTIME);
             if (model != null) {
-                if (blank(config.getProvider())) { config.setProvider(model.getProvider()); }
+                if (blank(config.getProvider()) && model.getProvider() != null) { config.setProvider(model.getProvider().getKey()); }
                 if (blank(config.getModel())) { config.setModel(model.getModel()); }
                 if (blank(config.getUrl())) { config.setUrl(model.getEndpoint()); }
                 if (config.getVoice() == null) { config.setVoice(model.getVoice()); }

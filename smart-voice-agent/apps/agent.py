@@ -85,7 +85,7 @@ from livekit.plugins.turn_detector.multilingual import MultilingualModel
 
 from .call_settings import aec_warmup_seconds, preemptive_options, summary, turn_handling
 from .candidate_gate import CandidateGate, CandidateScope
-from .common.echo_cancel import EchoCanceller
+from .common.echo_cancel import EchoCancelledInput, EchoCanceller
 from .common.link_stats import sample_link_stats
 from .java_channel import HANDSHAKE_TIMEOUT_S, ChannelClosed, JavaChannel
 from .llm.context_composer import compose as compose_context
@@ -100,7 +100,6 @@ from .responses import ResponseScope, ResponseTracker, spoken_text
 from .session_contract import FunctionDefinition, SessionConfig
 from .sip_provision import ensure_sip_objects, start_self_check
 from .stt import STTFreeQuotaError
-from .stt.preflight import PauseObservingVAD, SpeechPause, preserve_equivalent_candidate, preflight_transcripts
 from .tts.fixed_speech import ClosingSpeechCache
 from .tts.leading_silence import LeadingSilence
 from .tts.prepared import PreparedSynthesis, synthesize_prepared
@@ -407,7 +406,10 @@ class SmartCallAgent(Agent):
         self._cfg = session_cfg
         self._channel = channel
         self._state = state
-        self._prepared_synthesis = PreparedSynthesis()
+        # LLM 首段文本可能晚于两秒到达；预建会话与候选共用有效期，避免提前回收后再付建连延迟。
+        self._prepared_synthesis = PreparedSynthesis(
+            ttl_seconds=rt.preemptive.candidate_ttl_ms / 1000.0,
+        )
         self._backchannels = {_normalize(w) for w in rt.text_processing.backchannel_words}
         self._transliterate = rt.text_processing.transliterate_numbers
         # 回声消除器（可选）：一通电话一个实例，随 Agent 创建／销毁。
@@ -448,7 +450,6 @@ class SmartCallAgent(Agent):
         self._last_final_transcript_at: float | None = None
         self._user_speech_started_at: float | None = None
         self._interruption_speech: SpeechHandle | None = None
-        self._speech_pause = SpeechPause()
         self._closing_cache = (ClosingSpeechCache(session_cfg.tts, transliterate=self._transliterate,
                                                   secret=config.LIVEKIT_API_SECRET)
                                if session_cfg.tts is not None else None)
@@ -466,7 +467,13 @@ class SmartCallAgent(Agent):
             return
         # LiveKit backdates created_at to the estimated onset. Use monotonic time for subsequent deltas.
         self._user_speech_started_at = time.perf_counter() - max(0, time.time() - event.created_at)
-        self._interruption_speech = self._playing_speech()
+        handle = self.session.current_speech
+        # Speech may still be generating when the caller starts a new utterance.
+        # Bind that onset too, so its final transcript is not mistaken for echo
+        # when the first playback frame arrives before recognition completes.
+        self._interruption_speech = (
+            handle if handle is not None and not handle.interrupted and not handle.done() else None
+        )
         logger.info("【耗时】VAD 开口 onset=%.6f speech_id=%s", event.created_at,
                     self._interruption_speech.id if self._interruption_speech else None)
 
@@ -500,6 +507,13 @@ class SmartCallAgent(Agent):
                     "最终" if final else "中间", elapsed_ms, handle.id)
 
     def _observe_playback(self, event: str, event_at: float | None = None) -> None:
+        if self._aec is not None:
+            if event == "pause":
+                self._aec.pause_render()
+            elif event == "resume":
+                self._aec.resume_render()
+            elif event == "clear_requested":
+                self._aec.clear_render()
         handle = self.session.current_speech
         scope = self._state.responses.for_handle(handle)
         elapsed_ms = None
@@ -741,14 +755,13 @@ class SmartCallAgent(Agent):
         并把 ``START_OF_SPEECH``／``END_OF_SPEECH`` 映射为上行 ``user.speech_started``／
         ``user.speech_stopped``——Java 据此维护 ``userSpeaking`` 和静默引导计时。
         """
-        audio_in = self._user_tap(self._aec_filter(audio) if self._aec is not None else audio)
+        # AEC runs on session.input.audio, before the SDK splits audio for VAD and STT.
+        audio_in = self._user_tap(audio)
         try:
             events = Agent.default.stt_node(self, audio_in, model_settings)
-            if self._cfg.runtime.preemptive.enabled:
-                events = preflight_transcripts(
-                    events, pause=self._speech_pause,
-                    max_candidates=max(1, self._cfg.runtime.preemptive.max_retries - 1),
-                )
+            # Keep SDK preemptive generation/TTS from FINAL_TRANSCRIPT. Fabricating
+            # PREFLIGHT events from revisable partials repeatedly canceled warm
+            # HTTP streams (for example “寒门” → “还能”) and added TLS latency.
             async with aclosing(events):
                 async for ev in events:
                     if ev.type == stt.SpeechEventType.START_OF_SPEECH:
@@ -759,6 +772,16 @@ class SmartCallAgent(Agent):
                                      stt.SpeechEventType.FINAL_TRANSCRIPT):
                         text = ev.alternatives[0].text if ev.alternatives else ""
                         playing = self._playing_speech()
+                        # The SDK treats every final ASR result as an interruption,
+                        # even if VAD never detected speech. During AEC-protected
+                        # playback, residual echo can produce those short results.
+                        # Require a VAD onset belonging to this playback before
+                        # passing them to the SDK; idle-turn recognition is unchanged.
+                        if (self._aec is not None and playing is not None
+                                and self._interruption_speech is not playing):
+                            if ev.type == stt.SpeechEventType.FINAL_TRANSCRIPT:
+                                logger.info("【打断过滤】播放中无对应 VAD 开口，忽略残余转写 len=%d", len(text))
+                            continue
                         if playing is not None and _normalize(text) in self._backchannels:
                             if ev.type == stt.SpeechEventType.FINAL_TRANSCRIPT:
                                 # 静默写入历史：不打断、不触发回复，但对话记录完整
@@ -777,8 +800,6 @@ class SmartCallAgent(Agent):
                             )
                         if ev.type == stt.SpeechEventType.FINAL_TRANSCRIPT and text:
                             self._last_final_transcript_at = time.perf_counter()
-                            if self._cfg.runtime.preemptive.enabled:
-                                preserve_equivalent_candidate(self._get_activity_or_raise(), text)
                     yield ev
         except STTFreeQuotaError as exc:
             # 识别节点正常退出，避免 SDK 在本次通话内重建已被额度拒绝的流。
@@ -791,13 +812,6 @@ class SmartCallAgent(Agent):
                 logger.warning("【语音】控制通道已关闭，无法上报 ASR 免费额度错误")
             finally:
                 session.shutdown(drain=False)
-
-    async def _aec_filter(self, audio: AsyncIterable[rtc.AudioFrame]) -> AsyncIterable[rtc.AudioFrame]:
-        """对端音频逐帧过回声消除，输出消完回声的帧给 STT。"""
-        assert self._aec is not None
-        async for frame in audio:
-            for clean in self._aec.process_capture(frame):
-                yield clean
 
     async def _user_tap(self, audio: AsyncIterable[rtc.AudioFrame]) -> AsyncIterable[rtc.AudioFrame]:
         """user 侧 PCM 抽头（§6.4）：逐帧旁路进归档，原帧照旧交给 STT。
@@ -1555,6 +1569,14 @@ async def _start_audio_session(
         session_host=False,
         record=False,
     )
+    if agent._aec is not None:
+        audio_input = session.input.audio
+        if audio_input is None:
+            raise RuntimeError("telephone_audio_input_unavailable")
+        # STT-node-only filtering leaves VAD hearing the raw loudspeaker echo,
+        # which pauses and interrupts the same reply even when ASR is clean.
+        session.input.audio = EchoCancelledInput(audio_input, agent._aec)
+        logger.info("【AEC】回声消除已接入电话输入，VAD / ASR 共用处理后的音频")
     # 仅禁用 text_output 会一起移除 RoomIO 的 TranscriptSynchronizer，导致打断时
     # SDK 把全部已生成文本当作已播出文本。保留同一同步器，但不接房间转写发布器。
     audio_output = session.output.audio
@@ -1622,12 +1644,12 @@ async def entrypoint(ctx: JobContext) -> None:
         rt = cfg.runtime
         logger.info(
             "【会话参数】VAD静音=%dms 端点=%s/%d~%dms 预生成=%s TTS预合成=%s "
-            "打断最短=%dms min_words=%d 误打断恢复=%s 输入帧=%dms",
+            "打断最短=%dms min_words=%d 误打断恢复=%s AEC=%s 输入帧=%dms",
             rt.vad.silence_duration_ms, rt.endpointing.detector,
             rt.endpointing.min_delay_ms, rt.endpointing.max_delay_ms,
             rt.preemptive.enabled, rt.preemptive.preemptive_tts,
             rt.interruption.min_duration_ms, rt.interruption.min_words,
-            rt.interruption.resume_false_interruption, _PHONE_FRAME_MS,
+            rt.interruption.resume_false_interruption, rt.aec.enabled, _PHONE_FRAME_MS,
         )
         vad = ctx.proc.userdata["vad"]
         vad.update_options(
@@ -1647,15 +1669,11 @@ async def entrypoint(ctx: JobContext) -> None:
 
         agent = SmartCallAgent(session_cfg=cfg, channel=channel, state=state)
         resources.push_closeable(agent._prepared_synthesis, label="prepared synthesis")
-        session_vad = vad
-        if rt.preemptive.enabled:
-            session_vad = PauseObservingVAD(vad, agent._speech_pause)
-            resources.push_closeable(session_vad, label="VAD pause observer")
         session = AgentSession(
             stt=pipeline.stt,
             llm=pipeline.llm,
             tts=pipeline.tts,
-            vad=session_vad,
+            vad=vad,
             turn_handling=th,
             # Markdown 与表情只在语音侧过滤，普通文本继续流式送入 TTS。
             tts_text_transforms=PHONE_TTS_TEXT_TRANSFORMS,

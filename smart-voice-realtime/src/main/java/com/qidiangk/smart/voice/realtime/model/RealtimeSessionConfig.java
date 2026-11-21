@@ -162,26 +162,26 @@ public class RealtimeSessionConfig {
     private Map<String, Object> runtimeConfig = new HashMap<>(0);
 
     /** 按槽位取绑定模型（realtime／llm／asr／tts）；不存在返回 null。 */
-    public BoundModel boundModel(String slot) {
-        if (Fc.isEmpty(models) || Fc.isBlank(slot)) {
+    public BoundModel boundModel(ModelSlot slot) {
+        if (Fc.isEmpty(models) || slot == null) {
             return null;
         }
         return models.stream()
-                .filter(m -> slot.equalsIgnoreCase(m.getSlot()))
+                .filter(m -> slot == m.getSlot())
                 .findFirst().orElse(null);
     }
 
     /** 从 realtime 槽的认证配置读取 API Key，供 Java 模型适配器使用。 */
     public String realtimeApiKey() {
-        BoundModel binding = boundModel("realtime");
+        BoundModel binding = boundModel(ModelSlot.REALTIME);
         if (binding == null || binding.getAuthConfig() == null) {
             return null;
         }
-        String type = binding.getAuthType();
-        if (Fc.isNotBlank(type) && !"api_key".equalsIgnoreCase(type)) {
+        ModelAuthType type = binding.getAuthType();
+        if (type != null && type != ModelAuthType.API_KEY) {
             return null;
         }
-        return binding.getAuthConfig().get("api_key") instanceof String key ? key : null;
+        return binding.getAuthConfig().getApiKey();
     }
 
     /** 是否配置了工具调用 */

@@ -16,22 +16,11 @@ server:
       dir: logs
 
 spring:
-  task:
-    execution:
-      pool:
-        core-size: 8
-        max-size: 32
-        queue-capacity: 200
-        keep-alive: 60s
-      thread-name-prefix: smart-async-
-      shutdown:
-        await-termination: true
-        await-termination-period: 60s
   data:
     redis:
       ##redis 单机环境配置
       host: ${REDIS_HOST:127.0.0.1}
-      password: ${REDIS_PASSWORD:123456}
+      password: ${REDIS_PASSWORD:redis@123456}
       port: ${REDIS_PORT:6379}
       database: ${REDIS_DATABASE:0}
       ##redis 集群环境配置
@@ -42,34 +31,12 @@ spring:
     #        - 127.0.0.1:6377
     #      commandTimeout: 5000
 
-
-management:
-  endpoint:
-    shutdown:
-      #开启端点
-      access: unrestricted
-    health:
-      show-details: always
-  endpoints:
-    web:
-      exposure:
-        #开启所有接口
-        include: "*"
-
 jpower:
   server: BOOT
-  demo:
-    enable: ${JPOWER_DEMO_ENABLE:false}
   log:
     mode: file
   #    elk:
   #      destination: localhost:9000
-  tenant:
-    # 是否启用多租户
-    enable: ${JPOWER_TENANT_ENABLE:true}
-  ##   不进行多租户过滤的表
-  #    excludeTables:
-  #      - tb_core_table
   redis:
     log: false
   #  mybatis:
@@ -100,16 +67,9 @@ asterisk:
     event: true
   agi:
     port: ${ASTERISK_AGI_PORT:4573}
-  context:
-    out: outbound-dialer # 呼出上下文名称
-    in: inbound-dialer # 呼入上下文名称
-    exten: robot
 
 
 smart:
-  demo:
-    # Asterisk pjsip.conf 中用于拨打外部号码的 endpoint 名称
-    outbound-trunk: ${SMART_DEMO_OUTBOUND_TRUNK:}
   realtime:
     telephone:
       enabled: true

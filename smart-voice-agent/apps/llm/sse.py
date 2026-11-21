@@ -2,6 +2,7 @@
 
 import json
 import ssl
+import time
 from collections.abc import AsyncIterable, AsyncIterator
 from contextlib import aclosing
 from typing import Any
@@ -10,6 +11,10 @@ import aiohttp
 import certifi
 from livekit.agents import APIConnectionError, APIStatusError, APITimeoutError, llm
 from livekit.agents.types import APIConnectOptions
+
+from ..logging_utils import logger
+
+_SSL_CONTEXT = ssl.create_default_context(cafile=certifi.where())
 
 
 async def _events(lines: AsyncIterable[bytes]) -> AsyncIterator[dict[str, Any]]:
@@ -36,7 +41,11 @@ class SSELLM(llm.LLM):
         self._model = model
         self._endpoint = endpoint
         self._client = aiohttp.ClientSession(
-            connector=aiohttp.TCPConnector(ssl=ssl.create_default_context(cafile=certifi.where())),
+            # A telephone turn can span more than aiohttp's default 15-second idle
+            # window. Keep its HTTP/TLS connection warm across speech and pauses.
+            connector=aiohttp.TCPConnector(
+                ssl=_SSL_CONTEXT, keepalive_timeout=120.0, ttl_dns_cache=300,
+            ),
             headers={"Authorization": f"Bearer {api_key}", "Accept": "text/event-stream", **(headers or {})},
         )
 
@@ -55,6 +64,27 @@ class SSELLM(llm.LLM):
             message, status_code=status, request_id=response.headers.get("x-request-id"),
             retryable=status in (408, 429) or status >= 500,
         )
+
+    async def prewarm_connection(self) -> None:
+        """Establish HTTP/TLS before callers speak, without running a completion."""
+        started_at = time.perf_counter()
+        try:
+            async with self._client.head(
+                self._endpoint, allow_redirects=False, timeout=aiohttp.ClientTimeout(total=5),
+            ) as response:
+                # Generation routes commonly reject HEAD with 400/405. The HTTP
+                # connection is warm nevertheless; generation still validates its
+                # own status. Authentication failures must not be hidden here.
+                if response.status in (401, 403):
+                    self._check_response_status(response)
+                if 300 <= response.status < 400:
+                    raise APIConnectionError(f"{self.provider} LLM warmup redirected")
+                logger.info("【LLM】HTTP 连接预热完成 %.0fms HEAD状态=%d（未调用模型生成）",
+                            (time.perf_counter() - started_at) * 1000, response.status)
+        except TimeoutError:
+            raise APITimeoutError() from None
+        except aiohttp.ClientError:
+            raise APIConnectionError(f"{self.provider} LLM warmup connection failed") from None
 
     async def aclose(self) -> None:
         await super().aclose()

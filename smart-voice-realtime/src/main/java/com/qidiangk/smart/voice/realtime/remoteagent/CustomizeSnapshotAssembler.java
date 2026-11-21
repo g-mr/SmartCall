@@ -7,6 +7,8 @@ import com.qidiangk.smart.voice.realtime.remoteagent.protocol.SessionSnapshot.Fu
 import com.qidiangk.smart.voice.realtime.remoteagent.protocol.SessionSnapshot.ModelConfig;
 import com.qidiangk.smart.voice.realtime.remoteagent.protocol.SessionSnapshot.RuntimeConfig;
 import com.qidiangk.smart.voice.realtime.model.BoundModel;
+import com.qidiangk.smart.voice.realtime.model.ModelAuthType;
+import com.qidiangk.smart.voice.realtime.model.ModelSlot;
 import com.qidiangk.smart.voice.realtime.model.RealtimeSessionConfig;
 import top.jpower.core.util.utils.Fc;
 
@@ -68,9 +70,9 @@ public class CustomizeSnapshotAssembler {
         if (!"customize".equalsIgnoreCase(config.getProvider())) {
             throw new IllegalStateException("快照装配仅用于 customize，当前 provider=" + config.getProvider());
         }
-        BoundModel asr = requireSlot(config, "asr");
-        BoundModel llm = requireSlot(config, "llm");
-        BoundModel tts = requireSlot(config, "tts");
+        BoundModel asr = requireSlot(config, ModelSlot.ASR);
+        BoundModel llm = requireSlot(config, ModelSlot.LLM);
+        BoundModel tts = requireSlot(config, ModelSlot.TTS);
 
         SessionSnapshot snapshot = new SessionSnapshot()
                 .setSchemaVersion(1)
@@ -169,8 +171,8 @@ public class CustomizeSnapshotAssembler {
         Map<String, Object> params = bm.getParams() == null
                 ? new LinkedHashMap<>() : new LinkedHashMap<>(bm.getParams());
         return new ModelConfig()
-                .setProvider(bm.getProvider())
-                .setAdapter(bm.getAdapter())
+                .setProvider(bm.getProvider().getKey())
+                .setAdapter(bm.getAdapter() == null ? null : bm.getAdapter().getCode())
                 .setModel(bm.getModel())
                 .setEndpoint(bm.getEndpoint())
                 .setAuth(buildAuth(bm))
@@ -183,10 +185,10 @@ public class CustomizeSnapshotAssembler {
      * 凭证仅在此内存装配、经 WSS 下发 Python，禁止入日志（{@code BoundModel} 已将其排除出 toString）。
      */
     private Map<String, Object> buildAuth(BoundModel bm) {
-        String type = Fc.isNotBlank(bm.getAuthType()) ? bm.getAuthType() : "api_key";
-        if ("none".equals(type)) { return Map.of("type", "none"); }
-        Map<String, Object> auth = new LinkedHashMap<>(bm.getAuthConfig() == null ? Map.of() : bm.getAuthConfig());
-        auth.put("type", type);
+        ModelAuthType type = bm.getAuthType() == null ? ModelAuthType.API_KEY : bm.getAuthType();
+        if (type == ModelAuthType.NONE) { return Map.of("type", type.getCode()); }
+        Map<String, Object> auth = bm.getAuthConfig() == null ? new LinkedHashMap<>() : bm.getAuthConfig().toMap();
+        auth.put("type", type.getCode());
         return auth;
     }
 
@@ -207,10 +209,10 @@ public class CustomizeSnapshotAssembler {
 
     // ─────────────────────────── 工具方法 ───────────────────────────
 
-    private static BoundModel requireSlot(RealtimeSessionConfig config, String slot) {
+    private static BoundModel requireSlot(RealtimeSessionConfig config, ModelSlot slot) {
         BoundModel bm = config.boundModel(slot);
         if (bm == null) {
-            throw new IllegalStateException("customize 缺少模型槽: " + slot);
+            throw new IllegalStateException("customize 缺少模型槽: " + slot.getSlot());
         }
         return bm;
     }

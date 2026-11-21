@@ -16,8 +16,11 @@ Agent 实例创建、随通话结束销毁（换 FreeSWITCH 之外的网关也�
 
 from __future__ import annotations
 
+from collections import deque
+
 from livekit import rtc
 from livekit.agents.utils.audio import AudioByteStream
+from livekit.agents.voice.io import AudioInput
 
 from ..logging_utils import logger
 
@@ -55,6 +58,9 @@ class EchoCanceller:
         self._capture_buf = AudioByteStream(
             _AEC_RATE, _AEC_CHANNELS, samples_per_channel=_SAMPLES_10MS
         )
+        self._render_frames: deque[rtc.AudioFrame] = deque()
+        self._render_paused = False
+        self._silence = bytes(_SAMPLES_10MS * 2)
         # 输入采样率 != 16k 时才懒建重采样器（按输入采样率缓存复用）
         self._render_rs: rtc.AudioResampler | None = None
         self._capture_rs: rtc.AudioResampler | None = None
@@ -80,13 +86,23 @@ class EchoCanceller:
         return self._capture_rs.push(frame)
 
     def push_render(self, frame: rtc.AudioFrame) -> None:
-        """喂参考路：AI 播出去的 TTS 帧（仅作回声参考，不改动送给对端的原帧）。"""
+        """排队待播放的参考帧；由采集路按真实的 10ms 音频时钟消费。"""
         try:
             for f in self._to_16k(frame, render=True):
                 for chunk in self._render_buf.write(f.data.tobytes()):
-                    self._apm.process_reverse_stream(chunk)
+                    self._render_frames.append(chunk)
         except Exception as exc:  # noqa: BLE001 参考路异常不能影响 TTS 播报
             logger.warning("【AEC】参考路处理异常（跳过本帧）：%s", exc)
+
+    def pause_render(self) -> None:
+        self._render_paused = True
+
+    def resume_render(self) -> None:
+        self._render_paused = False
+
+    def clear_render(self) -> None:
+        self._render_frames.clear()
+        self._render_buf.clear()
 
     def process_capture(self, frame: rtc.AudioFrame) -> list[rtc.AudioFrame]:
         """处理采集路：就地减掉回声，返回消完回声的 16k/10ms 帧供 ASR 使用。
@@ -98,9 +114,34 @@ class EchoCanceller:
         try:
             for f in self._to_16k(frame, render=False):
                 for chunk in self._capture_buf.write(f.data.tobytes()):
+                    # TTS can synthesize several seconds in one burst. Feeding that
+                    # burst directly into APM advances its render clock far ahead
+                    # of the microphone echo. Advance both clocks once per frame,
+                    # including silence while the agent is idle or paused.
+                    reference = (self._render_frames.popleft()
+                                 if self._render_frames and not self._render_paused
+                                 else rtc.AudioFrame(
+                                     self._silence, _AEC_RATE, _AEC_CHANNELS, _SAMPLES_10MS,
+                                 ))
+                    self._apm.process_reverse_stream(reference)
                     self._apm.process_stream(chunk)  # 就地消回声
                     out.append(chunk)
         except Exception as exc:  # noqa: BLE001 出错退回原始音频，别让 ASR 断流
             logger.warning("【AEC】采集路处理异常，退回原始音频：%s", exc)
             return [frame]
         return out
+
+
+class EchoCancelledInput(AudioInput):
+    """Clean capture once before the SDK fans it out to VAD and STT."""
+
+    def __init__(self, source: AudioInput, canceller: EchoCanceller) -> None:
+        super().__init__(label="echo-cancelled telephone input", source=source)
+        self._canceller = canceller
+        self._frames: deque[rtc.AudioFrame] = deque()
+
+    async def __anext__(self) -> rtc.AudioFrame:
+        while not self._frames:
+            frame = await self.source.__anext__()
+            self._frames.extend(self._canceller.process_capture(frame))
+        return self._frames.popleft()
