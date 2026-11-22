@@ -1,8 +1,8 @@
 <p align="center">
-  <img src="docs/images/logo.png" alt="SmartCall Logo" width="160" />
+  <img src="docs/images/logo.png" alt="SmartCall Logo" width="200" />
 </p>
 
-<h1 align="center">SmartCall</h1>
+<h1 align="center">SmartCall · AI-Powered Contact Center</h1>
 
 <p align="center">
   <strong>Add AI voice calls to your Spring Boot application</strong>
@@ -45,6 +45,27 @@ Embed it in an existing monolith or microservice and keep your business systems.
 - **Inbound and outbound**: Answer calls, initiate outbound calls, and control conversations through a unified API.
 - **Business extensions**: Connect orders, tickets, knowledge bases, and other services through tools, turn interceptors, and records.
 - **Flexible deployment**: Docker Compose scripts start the example and its dependencies with one command after setup; embed the framework in monoliths, microservices, or multiple instances.
+
+## Architecture
+
+```mermaid
+flowchart TB
+    subgraph App["Your Spring Boot application · monolith / microservice"]
+        Config["One session configuration Bean"] --> SmartCall["SmartCall · sessions and call control"]
+        Business["Business APIs / tools / turn records"] <--> SmartCall
+    end
+    Phone["Phone / SIP extension"] <-->|"SIP / RTP"| Asterisk["Asterisk"]
+    Asterisk <-->|"FastAGI / AMI · call control"| SmartCall
+    Asterisk <-->|"SIP / RTP · audio"| SIP["LiveKit SIP"]
+    SIP <--> LiveKit["LiveKit Server"]
+    LiveKit <-->|"Realtime audio"| Agent["Python Agent"]
+    SmartCall -->|"Rooms / dispatch"| LiveKit
+    SmartCall <-->|"WebSocket · configuration / events / tools"| Agent
+    Agent <--> Models["ASR → LLM → TTS · combine or extend"]
+    SmartCall -.->|"Optional"| Redis["Redis · session directory / remote commands"]
+```
+
+This shows the built-in Python Agent pipeline: Spring Boot handles call control and business orchestration, while audio travels through Asterisk, LiveKit SIP, and LiveKit to the Agent. Redis is optional for the framework's cross-instance routing.
 
 ## Quick start
 

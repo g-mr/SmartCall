@@ -1,8 +1,8 @@
 <p align="center">
-  <img src="docs/images/logo.png" alt="SmartCall Logo" width="160" />
+  <img src="docs/images/logo.png" alt="SmartCall Logo" width="200" />
 </p>
 
-<h1 align="center">SmartCall</h1>
+<h1 align="center">SmartCall · AI 客服呼叫中心</h1>
 
 <p align="center">
   <strong>让你的 Spring Boot 项目拥有 AI 语音通话能力</strong>
@@ -45,6 +45,27 @@
 - **呼入外呼**：支持来电应答，通过统一 API 发起外呼和控制通话。
 - **业务可扩展**：通过工具调用、轮次拦截和记录接口接入订单、工单、知识库等业务。
 - **部署灵活**：提供 Docker Compose 部署脚本，配置就绪后一键启动示例及依赖服务，支持集成到单体、微服务及多实例应用。
+
+## 系统架构
+
+```mermaid
+flowchart TB
+    subgraph App["你的 Spring Boot 应用 · 单体 / 微服务"]
+        Config["一个会话配置 Bean"] --> SmartCall["SmartCall · 会话编排与呼叫控制"]
+        Business["业务接口 / 工具调用 / 轮次记录"] <--> SmartCall
+    end
+    Phone["电话 / SIP 分机"] <-->|"SIP / RTP"| Asterisk["Asterisk"]
+    Asterisk <-->|"FastAGI / AMI · 呼叫控制"| SmartCall
+    Asterisk <-->|"SIP / RTP · 通话音频"| SIP["LiveKit SIP"]
+    SIP <--> LiveKit["LiveKit Server"]
+    LiveKit <-->|"实时音频"| Agent["Python Agent"]
+    SmartCall -->|"建房 / 派发"| LiveKit
+    SmartCall <-->|"WebSocket · 配置 / 事件 / 工具"| Agent
+    Agent <--> Models["ASR → LLM → TTS · 可组合与自定义扩展"]
+    SmartCall -.->|"按需启用"| Redis["Redis · 会话目录 / 跨实例控制"]
+```
+
+上图展示内置的 Python Agent 链路：Spring Boot 负责电话控制与业务编排，通话音频经 Asterisk、LiveKit SIP 和 LiveKit 传递给 Agent；框架的跨实例路由按需使用 Redis。
 
 ## 快速开始
 
