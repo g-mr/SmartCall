@@ -114,6 +114,12 @@ SIP_DISPATCH_NAME = os.getenv("SIP_DISPATCH_NAME", "smartcall-callee")
 SIP_DISPATCH_ROOM_PREFIX = os.getenv("SIP_DISPATCH_ROOM_PREFIX", "")
 SIP_DISPATCH_RANDOMIZE = _bool("SIP_DISPATCH_RANDOMIZE", False)
 
+# ----- STT 预飞抢跑（apps/stt/preflight.py）-----
+# 开启后用稳定的 ASR 中间结果在最终转写到达前抢先启动 LLM/TTS，正文一致才采纳。
+# 关闭时不包事件流，AgentSession 直接拿原生 VAD。代码路径级开关，故留在 env 而不进
+# Java 会话快照。
+STT_PREFLIGHT_ENABLED = _bool("STT_PREFLIGHT_ENABLED", False)
+
 # ----- 控制通道（apps/java_channel.py）-----
 # 单一 Nginx WSS 地址：Python 作为客户端连到这里（不感知 owner 实例），Nginx
 # 终止 TLS 后反代到任一 Java holder，holder 经 Pub/Sub 中继回 owner（§6.3 L401）。

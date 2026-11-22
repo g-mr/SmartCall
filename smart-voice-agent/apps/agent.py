@@ -100,6 +100,9 @@ from .responses import ResponseScope, ResponseTracker
 from .session_contract import FunctionDefinition, SessionConfig
 from .sip_provision import ensure_sip_objects, start_self_check
 from .stt import STTFreeQuotaError
+from .stt.preflight import (
+    PauseObservingVAD, SpeechPause, preflight_transcripts, preserve_equivalent_candidate,
+)
 from .tts.fixed_speech import ClosingSpeechCache
 from .tts.leading_silence import LeadingSilence
 from .tts.prepared import PreparedSynthesis, synthesize_prepared
@@ -118,6 +121,9 @@ _MAX_HANDLED_COMMANDS = 128
 _INTERIM_INTERRUPT_MIN_WORDS = 3
 _DIRECT_INTERRUPT_PHRASES = frozenset(("停", "停一下", "等一下", "等一等", "等等", "先别说", "请停一下"))
 _PHONE_FRAME_MS = 20
+# 无固定开场白时给模型的触发语：只传"现在开口"这一个信号，人设与话术风格由 agent 的
+# system instructions 承载，不在此重复。用英文是因为它只给模型看、不播给用户。
+_GREETING_INSTRUCTION = "Start the call now: speak your opening greeting."
 
 
 def _normalize(text: str) -> str:
@@ -397,7 +403,8 @@ def _build_bridge_tools(
 class SmartCallAgent(Agent):
     """电话客服 agent：默认管线 + 附和词白名单过滤 + 数字转写 + AEC + 轮次门控。"""
 
-    def __init__(self, *, session_cfg: SessionConfig, channel: JavaChannel, state: _SessionState) -> None:
+    def __init__(self, *, session_cfg: SessionConfig, channel: JavaChannel, state: _SessionState,
+                 speech_pause: SpeechPause | None = None) -> None:
         rt = session_cfg.runtime
         super().__init__(
             instructions=session_cfg.instructions,
@@ -407,6 +414,9 @@ class SmartCallAgent(Agent):
         self._cfg = session_cfg
         self._channel = channel
         self._state = state
+        # 预飞抢跑开关的载体：为 None 即关闭，stt_node 不包事件流、不改写候选比对基准。
+        # 非 None 时由 entrypoint 里的 PauseObservingVAD 喂 VAD 停顿事件。
+        self._speech_pause = speech_pause
         # LLM 首段文本可能晚于两秒到达；预建会话与候选共用有效期，避免提前回收后再付建连延迟。
         self._prepared_synthesis = PreparedSynthesis(
             ttl_seconds=rt.preemptive.candidate_ttl_ms / 1000.0,
@@ -762,9 +772,10 @@ class SmartCallAgent(Agent):
         audio_in = self._user_tap(audio)
         try:
             events = Agent.default.stt_node(self, audio_in, model_settings)
-            # Keep SDK preemptive generation/TTS from FINAL_TRANSCRIPT. Fabricating
-            # PREFLIGHT events from revisable partials repeatedly canceled warm
-            # HTTP streams (for example “寒门” → “还能”) and added TLS latency.
+            if self._speech_pause is not None:
+                # 把稳定下来的 partial 升级成 PREFLIGHT_TRANSCRIPT，交给 SDK 原生抢先生成。
+                # 稳定窗、最少词数与句尾白名单门槛都是 preflight.py 顶部的常量。
+                events = preflight_transcripts(events, pause=self._speech_pause)
             async with aclosing(events):
                 async for ev in events:
                     if ev.type == stt.SpeechEventType.START_OF_SPEECH:
@@ -803,6 +814,10 @@ class SmartCallAgent(Agent):
                             )
                         if ev.type == stt.SpeechEventType.FINAL_TRANSCRIPT and text:
                             self._last_final_transcript_at = time.perf_counter()
+                            if self._speech_pause is not None:
+                                # 必须赶在 yield 之前：只差句末标点时改写 SDK 的候选比对基准，
+                                # 让抢跑候选活下来；正文真不一致仍由本函数内部作废。
+                                preserve_equivalent_candidate(self._get_activity_or_raise(), text)
                     yield ev
         except STTFreeQuotaError as exc:
             # 识别节点正常退出，避免 SDK 在本次通话内重建已被额度拒绝的流。
@@ -1230,7 +1245,7 @@ class _CallController:
         else:
             self._spawn(
                 self._gated(response_id=msg.responseId, system=True,
-                            instructions=self._cfg.instructions, command_id=cmd_id)
+                            instructions=_GREETING_INSTRUCTION, command_id=cmd_id)
             )
 
     def _on_speak_text(self, msg: Any) -> None:
@@ -1558,6 +1573,12 @@ async def _start_audio_session(
             audio_output=AudioOutputOptions(
                 sample_rate=cfg.audio.output.sampleRate,
                 num_channels=cfg.audio.output.channels,
+                # 显式关 Opus DTX：静音期发包稀疏会让接收端 jitter buffer 反复重适应，
+                # 而电话腿最终转成 G.711 恒定码率，DTX 在 SIP 侧省不到带宽。
+                # source 保留 SDK 默认值。
+                track_publish_options=rtc.TrackPublishOptions(
+                    source=rtc.TrackSource.SOURCE_MICROPHONE, dtx=False,
+                ),
             ),
             text_input=False,
             text_output=False,
@@ -1643,15 +1664,16 @@ async def entrypoint(ctx: JobContext) -> None:
 
         rt = cfg.runtime
         logger.info(
-            "【会话参数】VAD静音=%dms 端点=%s/%d~%dms 预生成=%s TTS预合成=%s "
+            "【会话参数】VAD静音=%dms 端点=%s/%d~%dms 预生成=%s TTS预合成=%s 预飞抢跑=%s "
             "打断最短=%dms min_words=%d 误打断恢复=%s AEC=%s 输入帧=%dms",
             rt.vad.silence_duration_ms, rt.endpointing.detector,
             rt.endpointing.min_delay_ms, rt.endpointing.max_delay_ms,
-            rt.preemptive.enabled, rt.preemptive.preemptive_tts,
+            rt.preemptive.enabled, rt.preemptive.preemptive_tts, config.STT_PREFLIGHT_ENABLED,
             rt.interruption.min_duration_ms, rt.interruption.min_words,
             rt.interruption.resume_false_interruption, rt.aec.enabled, _PHONE_FRAME_MS,
         )
         vad = ctx.proc.userdata["vad"]
+        # 必须在包装前调用：PauseObservingVAD 只转发流事件与 metrics，不代理 update_options。
         vad.update_options(
             activation_threshold=rt.vad.threshold,
             deactivation_threshold=rt.vad.deactivation_threshold,
@@ -1659,6 +1681,11 @@ async def entrypoint(ctx: JobContext) -> None:
             min_speech_duration=rt.vad.min_speech_duration_ms / 1000,
             prefix_padding_duration=rt.vad.prefix_padding_ms / 1000,
         )
+        # 预飞抢跑开启时包一层只读抽头，把 VAD 停顿事件喂给 SpeechPause 以收紧稳定窗；
+        # 抽头是共享 silero 实例上的 metrics 监听器，必须登记释放。
+        speech_pause = SpeechPause() if config.STT_PREFLIGHT_ENABLED else None
+        session_vad = vad if speech_pause is None else resources.push_closeable(
+            PauseObservingVAD(vad, speech_pause), label="pause observing vad")
         th = turn_handling(rt)
         if rt.endpointing.detector == "multilingual":
             th["turn_detection"] = MultilingualModel()  # 语义端点检测（本地 ONNX，多语言）
@@ -1667,13 +1694,13 @@ async def entrypoint(ctx: JobContext) -> None:
         th["preemptive_generation"] = preemptive_options(rt)
         th["interruption"]["enabled"] = rt.interruption.enabled
 
-        agent = SmartCallAgent(session_cfg=cfg, channel=channel, state=state)
+        agent = SmartCallAgent(session_cfg=cfg, channel=channel, state=state, speech_pause=speech_pause)
         resources.push_closeable(agent._prepared_synthesis, label="prepared synthesis")
         session = AgentSession(
             stt=pipeline.stt,
             llm=pipeline.llm,
             tts=pipeline.tts,
-            vad=vad,
+            vad=session_vad,
             turn_handling=th,
             # Markdown 与表情只在语音侧过滤，普通文本继续流式送入 TTS。
             tts_text_transforms=PHONE_TTS_TEXT_TRANSFORMS,
