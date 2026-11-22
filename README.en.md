@@ -5,11 +5,11 @@
 <h1 align="center">SmartCall · AI-Powered Contact Center</h1>
 
 <p align="center">
-  <strong>Add AI voice calls to your Spring Boot application</strong>
+  <strong>An AI-powered customer service contact center — bringing intelligence to every call</strong>
 </p>
 
 <p align="center">
-  Add a dependency, declare one Bean, and connect your application to voice conversations.<br />
+  Add a dependency and declare one Bean to bring AI voice calling to your Spring Boot application.<br />
   Embed it in a monolith or a microservice.
 </p>
 
@@ -40,10 +40,12 @@ Embed it in an existing monolith or microservice and keep your business systems.
 ## Capabilities
 
 - **Simple integration**: Spring Boot auto-configuration and one session configuration Bean for incoming calls.
-- **Natural conversations**: Streaming ASR → LLM → TTS, interruptions, idle prompts, and human handoff.
-- **Flexible models**: Combine built-in Model Studio, Alibaba Cloud NLS, Doubao TTS, and OpenAI-compatible LLM adapters, or extend the framework with custom model adapters.
-- **Inbound and outbound**: Answer calls, initiate outbound calls, and control conversations through a unified API.
-- **Business extensions**: Connect orders, tickets, knowledge bases, and other services through tools, turn interceptors, and records.
+- **Natural conversations**: Streaming ASR → LLM → TTS, interruptions, false interruption recovery, and idle prompts, with optional echo cancellation and LLM / TTS pre-generation.
+- **Per-call customization**: Configure models, voices, instructions, and greetings independently for each call to suit customer service, inquiries, and follow-ups.
+- **Flexible models**: Combine Model Studio, DeepSeek, Alibaba Cloud NLS, Doubao TTS, and OpenAI-compatible LLM adapters across providers; add custom adapters or connect self-hosted services using compatible protocols.
+- **Inbound and outbound**: Answer, dial, and hang up calls; transfer to a queue or a specific destination, with optional AI conversation resumption afterward.
+- **Business extensions**: Connect orders, tickets, knowledge bases, and other business APIs through tools and turn interceptors so conversations can take action.
+- **Conversation records**: Receive turn text, audio, and interruption status through the recording interface for storage and further analysis.
 - **Flexible deployment**: Docker Compose scripts start the example and its dependencies with one command after setup; embed the framework in monoliths, microservices, or multiple instances.
 
 ## Architecture
