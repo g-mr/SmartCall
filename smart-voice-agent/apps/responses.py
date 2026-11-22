@@ -119,18 +119,31 @@ class ResponseTracker:
         if len(self._interrupted_text) > 128:
             del self._interrupted_text[next(iter(self._interrupted_text))]
 
-    def interrupted_reply_text(self, handle: Any, scope: ResponseScope | None) -> str | None:
-        """Return complete generated text only when at least one unplayed part was captured."""
-        parts = []
-        has_unplayed_text = False
-        for item in _assistant_messages(handle):
-            generated = self._interrupted_text.get(item.id)
-            has_unplayed_text |= generated is not None
-            parts.append(generated if generated is not None else item.text_content or "")
-        if scope is not None and scope.generated_text:
-            parts.append(scope.generated_text)
-            has_unplayed_text = True
-        return "".join(parts) if has_unplayed_text else None
+    def full_text_for(self, item: Any) -> str | None:
+        """发给模型前还原被打断的 assistant 发言；无需还原时返回 ``None``。
+
+        SDK 按 TTS 播放进度截断了 ``chat_ctx`` 里的文本，而 ``interrupted`` 标记不会进
+        请求体，模型只看到"自己说了半句就停"并照着模仿。这里把完整生成文本换回去。
+        """
+        if not isinstance(item, llm.ChatMessage) or not item.interrupted:
+            return None
+        full = self._interrupted_text.get(item.id)
+        if not full or full == (item.text_content or ""):
+            return None
+        return full
+
+    def reply_text(self, handle: Any, scope: ResponseScope | None) -> str:
+        """本轮 AI 回复的完整生成文本；被打断的片段按记录的全文还原。
+
+        留档与通话明细都用它：按已播片段入账会让下一轮恢复出来的历史缺半句，模型
+        接着模仿这半句，回复越说越短。
+        """
+        messages = _assistant_messages(handle)
+        if not messages:
+            # SDK 还没把消息提交进 chat_items（例如系统播报刚起）：用本轮已生成的文本。
+            return scope.generated_text if scope is not None and scope.generated_text else ""
+        return "".join(self._interrupted_text.get(item.id) or item.text_content or ""
+                       for item in messages)
 
     def invalidate(self) -> None:
         self.candidate = None
@@ -163,8 +176,3 @@ class ResponseTracker:
 
 def _assistant_messages(handle: Any) -> list[llm.ChatMessage]:
     return [item for item in handle.chat_items if isinstance(item, llm.ChatMessage) and item.role == "assistant"]
-
-
-def spoken_text(handle: Any) -> str:
-    """SDK 在播放完成／打断后提交的实际对话文本，不取提前送入 TTS 的全文。"""
-    return "".join(item.text_content or "" for item in _assistant_messages(handle))

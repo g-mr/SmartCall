@@ -284,16 +284,20 @@ class LatencyAggregator:
             t.llm_ttft = m.ttft
             # 前缀缓存命中率决定 prefill 占首 token 的比重：命中低时该优化提示词／历史，
             # 命中高时首 token 主要是网络与排队，再裁 prompt 也不会有收益。
+            # 新建缓存非 0 说明本轮写入了缓存块，下一轮就该看到命中；两者都为 0
+            # 而 prompt 已超过最小可缓存长度，则是厂商没接受缓存标记。
             cached = m.prompt_cached_tokens or 0
+            created = m.cache_creation_tokens or 0
             hit = cached / m.prompt_tokens * 100 if m.prompt_tokens else 0.0
             self._log.info(
                 "【耗时】LLM 首token：%.0fms（%d prompt + %d completion tokens，前缀缓存命中 %d/%.0f%%，"
-                "其中 reasoning=%d，%.1f tok/s）speech_id=%s",
+                "新建缓存 %d，其中 reasoning=%d，%.1f tok/s）speech_id=%s",
                 m.ttft * 1000,
                 m.prompt_tokens,
                 m.completion_tokens,
                 cached,
                 hit,
+                created,
                 m.reasoning_tokens,
                 m.tokens_per_second,
                 m.speech_id,

@@ -96,7 +96,7 @@ from .playback import ObservedAudioOutput
 from .providers import PrewarmFailure, build_pipeline
 from .resources import PipelineResources
 from .streaming_text import PHONE_TTS_TEXT_TRANSFORMS
-from .responses import ResponseScope, ResponseTracker, spoken_text
+from .responses import ResponseScope, ResponseTracker
 from .session_contract import FunctionDefinition, SessionConfig
 from .sip_provision import ensure_sip_objects, start_self_check
 from .stt import STTFreeQuotaError
@@ -306,9 +306,10 @@ def _apply_context_item(chat_ctx: Any, item: Any, responses: ResponseTracker) ->
         role = item.role if item.role in ("user", "assistant") else "assistant"
         interrupted = role == "assistant" and bool(item.interrupted)
         if interrupted and not item.text:
-            return  # 未播出的全文可留档，但不作为用户已听到的对话回放。
+            return  # 被打断且一个字都没生成：没有可回放的内容，跳过以免灌入空 assistant 发言。
         message = chat_ctx.add_message(role=role, content=item.text, interrupted=interrupted)
         if interrupted and item.generatedText:
+            # 新留档的 text 已是全量生成文本；generatedText 只为兼容改造前的旧存档。
             responses.remember_interrupted_text(message.id, item.generatedText)
 
 
@@ -589,7 +590,6 @@ class SmartCallAgent(Agent):
         if response and (response.snapshot_id != self._state.snapshot_id
                          or response.generation != self._state.generation):
             raise asyncio.CancelledError("stale_response")
-        handle_id = response.handle_id if response is not None else None
         if response is not None:
             response.generated_text = None
         if (handle is not None and self.session.output.audio_enabled and self.session.output.audio is not None
@@ -608,7 +608,9 @@ class SmartCallAgent(Agent):
         stream = stream_phone_reply(
             lambda context: gate.stream(Agent.default.llm_node(self, context, tools, model_settings), _chunk_bytes),
             # 发给模型前过一道历史护栏；SDK 与 Java 留档用的仍是未裁剪的 chat_ctx。
-            compose_context(chat_ctx)[0],
+            # full_text 把被打断截断的 assistant 发言换回完整生成文本，模型才不会
+            # 照着"自己说了半句就停"的范例继续输出碎片。
+            compose_context(chat_ctx, full_text=self._state.responses.full_text_for)[0],
         )
         async with aclosing(stream):
             async for chunk in stream:
@@ -621,11 +623,12 @@ class SmartCallAgent(Agent):
                                 (time.perf_counter() - started_at) * 1000,
                                 response.handle_id if response else "unknown",
                                 chunk.id if isinstance(chunk, llm.ChatChunk) else None)
-                if response is not None and content and handle is not None and not handle.interrupted:
+                if response is not None and content:
+                    # 边收边存：被打断时 SDK 会取消本生成器，流末尾的赋值永远走不到，
+                    # 而那一刻已生成的全文正是下一轮历史该看见的内容。
                     generated_parts.append(content)
+                    response.generated_text = "".join(generated_parts)
                 yield chunk
-        if response is not None and response.handle_id == handle_id and generated_parts:
-            response.generated_text = "".join(generated_parts)
 
     async def on_user_turn_completed(self, turn_ctx: llm.ChatContext, new_message: llm.ChatMessage) -> None:
         """轮次门控：上行用户最终文本，等 Java ``turn.decision`` 决定是否放行本轮回复。
@@ -1076,7 +1079,9 @@ class _CallController:
         """一轮响应落地：按 Java 消费顺序上报 bot.transcript → playback.finished → response.done。
 
         Java 在 response.done 时留档并触发 ``afterTurn``，文本和音频收尾必须先到达。
-        通话明细和回复后技能均消费已播文本，生成但未播的内容只作为上下文账本的元数据。
+        通话明细、回复后技能与上下文账本消费同一份**全量生成文本**：被打断时 SDK 只把已播
+        片段写进 chat_ctx，按片段留档会让下一轮恢复出来的历史缺半句。副作用是客户没听到的
+        内容也可能出现在通话明细里，这是已确认接受的取舍。
 
         ``status`` 取 SDK 权威终态：被打断→interrupted（Java 据此补置打断标记，让 afterTurn
         读到正确的 isInterrupted）、生成异常→failed、否则 completed。
@@ -1084,11 +1089,9 @@ class _CallController:
         status = "failed" if handle.exception() is not None else (
             "interrupted" if handle.interrupted else "completed"
         )
-        text = spoken_text(handle)
-        generated_text = (
-            self._state.responses.interrupted_reply_text(handle, response)
-            if status == "interrupted" else None
-        )
+        # 留档与通话明细一律记模型生成的全文：被打断时 SDK 只把已播片段写进 chat_ctx，
+        # 按已播片段入账会让下一轮恢复出来的历史缺半句，模型接着模仿这半句越说越短。
+        text = self._state.responses.reply_text(handle, response)
         turn_seq = response.turn_seq if response else self._state.turn_seq
         snapshot_id = response.snapshot_id if response else self._state.snapshot_id
         # 取消的 TTS 生成器未必正常走到段尾，完成事件前仍须结束本响应的 PCM 段。
@@ -1128,27 +1131,24 @@ class _CallController:
             )
             # §6.4 L417-418：此刻才把 assistant 文本／业务注入入账。放在
             # response.done **之后**，不打乱 Java 依赖的 bot.transcript→playback.finished→response.done 硬顺序。
-            await self._report_assistant(resp_id, text, status, generated_text)
+            await self._report_assistant(resp_id, text, status)
         except Exception as exc:  # noqa: BLE001 通道已关／拥塞：只记事件，Java 侧另有超时与心跳兜底
             logger.warning("【响应】本轮收尾事件未送达 responseId=%s：%s", resp_id, exc)
 
-    async def _report_assistant(
-        self, resp_id: str, text: str, status: str, generated_text: str | None,
-    ) -> None:
-        """可恢复上下文记录已播片段和打断状态。LLM 流在打断前读完时同时附上全文。
+    async def _report_assistant(self, resp_id: str, text: str, status: str) -> None:
+        """可恢复上下文入账本轮回复（全量生成文本）和打断状态。
 
         系统播报（``cmd.speak_*``）标记为**业务注入**并关联 commandId／responseId：恢复时按
         assistant 灌入，不会被当成新用户转写重复触发拦截（L418）。
         """
         command_id = self._injections.pop(resp_id, None)
-        if not text and not generated_text:
+        if not text:
             return
         item = (_ctx_injection(text, command_id, resp_id) if command_id
                 else _ctx_message("assistant", text))
         if status == "interrupted":
+            # 文本本身已是全量，只标打断状态供 Java 的 afterTurn 与恢复路径判断。
             item["interrupted"] = True
-            if generated_text and generated_text != text:
-                item["generatedText"] = generated_text
         await _report_context(self._ch, self._state, [item])
 
     # ---- 响应门控：response.created → 等 response.accepted 才放行 ----

@@ -53,26 +53,26 @@ public class DemoConfig {
                 .setParams(Map.of("speech_rate", 0, "loudness_rate", 0));
 
         // 电话对话显式启用并行预生成，避免沿用框架保守默认值后逐段等待 ASR、LLM、TTS。
-        var runtime = new RealtimeRuntimeConfig()
-                .setVad(new RealtimeRuntimeConfig.VadConfig()
-                        .setSilenceDurationMs(800L))
-                .setEndpointing(new RealtimeRuntimeConfig.EndpointingConfig()
-                        .setMode("fixed")
-                        .setDetector("multilingual")
-                        .setMinDelayMs(200L)
-                        .setMaxDelayMs(3000L))
-                // 本地软电话外放会把 AI 播报经麦克风送回，需先消除回声再做识别和打断。
-                .setAec(new RealtimeRuntimeConfig.AecConfig()
-                        // 开启 AEC 回声消除
-                        .setEnabled(true)
-                        .setDelayMs(100L)
-                        .setNoiseSuppression(true)
-                        .setHighPass(true)
-                        .setWarmupMs(0L))
-                .setPreemptive(new RealtimeRuntimeConfig.PreemptiveConfig()
-                        // 开启LLM和TTS预生成
-                        .setEnabled(true)
-                        .setPreemptiveTts(true));
+//        var runtime = new RealtimeRuntimeConfig()
+//                .setVad(new RealtimeRuntimeConfig.VadConfig()
+//                        .setSilenceDurationMs(220L))
+//                .setEndpointing(new RealtimeRuntimeConfig.EndpointingConfig()
+//                        .setMode("fixed")
+//                        .setDetector("vad")
+//                        .setMinDelayMs(200L)
+//                        .setMaxDelayMs(3000L))
+//                // 本地软电话外放会把 AI 播报经麦克风送回，需先消除回声再做识别和打断。
+//                .setAec(new RealtimeRuntimeConfig.AecConfig()
+//                        // 开启 AEC 回声消除
+//                        .setEnabled(true)
+//                        .setDelayMs(100L)
+//                        .setNoiseSuppression(true)
+//                        .setHighPass(true)
+//                        .setWarmupMs(0L))
+//                .setPreemptive(new RealtimeRuntimeConfig.PreemptiveConfig()
+//                        // 开启LLM和TTS预生成
+//                        .setEnabled(true)
+//                        .setPreemptiveTts(true));
 
         return new RealtimeSessionConfig()
                 .setExecutionMode(ExecutionMode.PYTHON_AGENT)

@@ -1,5 +1,22 @@
-"""Streaming text and incomplete-reply handling for the telephone LLM node."""
+"""电话场景 LLM 节点的流式文本放行与零输出兜底。
 
+设计约束（都是实测踩出来的）：
+
+* **绝不丢弃模型产出**。旧实现在 EOF 会按"这句话像不像说完了"丢掉尾串，实测把
+  ``（这句话没说完整，`` 这样的 9 个字整段丢弃，直接把可用回复变成一次重试，
+  重试再失败就播兜底话术——一通电话里 27 次告警有相当一部分是这么来的。
+* **不按文本形态判断回复好坏**。中文启发式（词表、语气词收尾、实义字符数）无法
+  区分"支持私有化部署"这类语义完整的短句和真碎片：9 条真实回复全部被判成碎片。
+  换任何非中文模型更是直接失效。整轮有没有产出才是可判定的客观事实。
+* **重试不改请求体**。旧实现在重试时往 system 追加一句提示词，供应商前缀缓存整块
+  失效（实测命中 94%→0%、重建 3608 tokens 按 125% 计费），首 token 反而更慢，
+  而且那句"用一句简短完整的话重新回答"会把回复越压越短。零输出多为供应商侧偶发，
+  原样重发即可，缓存 100% 命中。
+* **回复长度交回提示词**。这里不注入任何关于长短、句式、标点的指令，客户在
+  instructions 里怎么配就怎么生效。
+"""
+
+import random
 import re
 import time
 from collections.abc import AsyncGenerator, Callable
@@ -10,24 +27,26 @@ from livekit.agents.types import FlushSentinel
 
 from ..logging_utils import logger
 
-_SENTENCE_END = re.compile(r"""(?:[。！？!?]+|(?<!\.)\.(?!\.)(?=\s|["”’'」』）】]|$))["”’'」』）】]*""")
-_HEAD_BOUNDARY = re.compile(r"[，；]")
-_HEAD_FILLER = re.compile(r"^(?:(?:嗯|哦|啊|好|好的)[，、]\s*)+")
-_HEAD_DEPENDENT_START = ("如果", "只要", "要是", "即使", "虽然", "因为", "既然", "假如", "等到", "等您", "等你", "至于", "关于")
-_HEAD_DEPENDENT_END = ("您的", "你的", "我的", "我们的", "他们的", "如果", "因为", "比如", "需要的")
-_HEAD_CLOSED_END = ("的", "了", "吗", "呢", "啊", "呀")
-_PRONOUNS = ("您", "你", "我", "我们")
-_CONNECTORS = ("还是", "或者", "比如", "例如", "如果", "因为", "所以", "然后")
-_CLAUSE_OPENERS = (
-    *_CONNECTORS, *_PRONOUNS, "我让", "我会让", "我可以让", "我帮您", "我来帮您", "我给您", "我们会让",
+# 句末标点。ASCII 句号只在后面跟空白／引号／结尾时才算句末，避免切开小数点与域名。
+_SENTENCE_END = re.compile(r"""(?:[。！？!?…]+|(?<!\.)\.(?!\.)(?=\s|["”’'」』）】]|$))["”’'」』）】]*""")
+# 迟迟不出现句末标点时（整段只用逗号），累积到这个字符数就先放一段，免得把整轮回复
+# 攥在手里。纯长度阈值，不依赖任何语言的词表，换任何模型都是同一个行为。
+_SEGMENT_FLUSH_CHARS = 12
+# 兜底话术备多条随机取用：同一句道歉在一通电话里反复播出，用户会觉得 AI 卡住了，
+# 而且它会以一字不差的文本沉进历史，变成"不管问什么都道歉"的 few-shot 范例。
+_FALLBACKS = (
+    "抱歉，我刚才没说清楚。您方便再说一遍吗？",
+    "不好意思，刚才没听清您的意思，您能再说一次吗？",
+    "抱歉，我没太听明白，您可以换个说法吗？",
+    "不好意思，这边没跟上，麻烦您再说一遍好吗？",
 )
-_SPEECH_HINT = "遵循已配置的话术和业务规则。允许自由回答时，先用短而完整的一句直接作答，再补充细节。"
-_RETRY_HINT = "遵循已配置的话术和业务规则，用一句简短完整的话重新回答，并加上句末标点。"
-_FALLBACK = "抱歉，我刚才没说清楚。您方便再说一遍吗？"
-_PUNCTUATION = """。！？!?，,、；;：:…."“”‘’'「」『』（）【】"""
-_OPEN_TAIL_MARKS = "，,、；;：:"
 
 ReplyChunk = llm.ChatChunk | str | FlushSentinel
+
+
+def fallback_reply() -> str:
+    """两次生成都零输出时，随机取一句兜底话术。"""
+    return random.choice(_FALLBACKS)
 
 
 class TruncatedOutput(llm.ChatChunk):
@@ -35,75 +54,49 @@ class TruncatedOutput(llm.ChatChunk):
 
 
 class _ReplyText:
+    """按句末标点分段放行，EOF 一律放行全部余量。
+
+    放行的第一段直接决定 TTS 何时开始合成：``WebSocketSynthesisStream`` 要等第一段
+    文本才发首个 ``TaskRequest``，而断句是 TTS 服务端做的（``TTSSentenceStart``），
+    本层多攥一个字符就是实打实加在开口延迟上。所以这里只做"别卡住"，不做文本加工。
+    """
+
     def __init__(self) -> None:
         self._pending = ""
-        self._at_head = True
 
     def push(self, delta: str = "", *, final: bool = False) -> str:
         self._pending += delta
-        start = 0
-        ready = []
+        cut = 0
+        ready: list[str] = []
         for match in _SENTENCE_END.finditer(self._pending):
             if not final and match.end() == len(self._pending) and match.group() == ".":
-                break  # The next delta may continue a domain name or a decimal.
-            sentence = self._pending[start:match.end()]
-            start = match.end()
-            body = sentence.strip().strip(_PUNCTUATION).strip()
-            if body and body not in _CLAUSE_OPENERS and not body.endswith(_CONNECTORS):
-                ready.append(sentence)
-        if self._at_head and not ready and not final:
-            for match in _HEAD_BOUNDARY.finditer(self._pending, start):
-                body = _HEAD_FILLER.sub("", self._pending[start:match.start()].strip().lstrip("“‘「『"))
-                # Complete, substantive clauses only. A comma in a numeric or ASCII token
-                # and a dependent clause must wait for the rest of the sentence.
-                if (len(body) >= 8 and not body.startswith(_HEAD_DEPENDENT_START)
-                        and body.endswith(_HEAD_CLOSED_END) and not body.endswith(_HEAD_DEPENDENT_END)):
-                    ready.append(self._pending[start:match.end()])
-                    start = match.end()
-                    break
-        if ready:
-            self._at_head = False
-        self._pending = self._pending[start:]
+                break  # 下一个 delta 可能把它续成域名或小数（qidiangk.com／3.5）
+            ready.append(self._pending[cut:match.end()])
+            cut = match.end()
+        rest = self._pending[cut:]
+        if final or (not ready and len(rest) >= _SEGMENT_FLUSH_CHARS):
+            ready.append(rest)
+            cut = len(self._pending)
+        self._pending = self._pending[cut:]
         return "".join(ready)
 
-    def finish(self, *, truncated: bool) -> tuple[str, int]:
-        # Re-evaluate terminal syntax without taking the early-clause path at EOF.
-        self._at_head = False
-        ready = self.push(final=not truncated)
-        pending, self._pending = self._pending, ""
-        tail = pending.strip()
-        body = tail.strip(_PUNCTUATION).strip()
-        # A provider can finish normally with a complete reply and no final mark.
-        if (not truncated and any(char.isalnum() for char in body)
-                and body not in _CLAUSE_OPENERS and not body.endswith(_CONNECTORS)
-                and not tail.endswith(tuple(_OPEN_TAIL_MARKS))):
-            return ready + pending, 0
-        return ready, len(tail)
-
-
-def _with_speech_hint(chat_ctx: llm.ChatContext, hint: str) -> llm.ChatContext:
-    items = list(chat_ctx.items)
-    if items and isinstance(items[0], llm.ChatMessage) and items[0].role in ("system", "developer"):
-        items[0] = items[0].model_copy(update={"content": [*items[0].content, hint]})
-    else:
-        items.insert(0, llm.ChatMessage(role="system", content=[hint]))
-    return llm.ChatContext(items)
+    def finish(self) -> str:
+        """收尾：余量全部放行，一个字符都不丢。"""
+        return self.push(final=True)
 
 
 async def stream_phone_reply(
     generate: Callable[[llm.ChatContext], AsyncGenerator[ReplyChunk, None]], chat_ctx: llm.ChatContext,
 ) -> AsyncGenerator[ReplyChunk, None]:
-    """Stream complete sentences and retry once if neither speech nor a tool was emitted."""
+    """放行模型的流式产出；整轮零输出才原样重发一次，两次都空则播兜底话术。"""
     for attempt in range(2):
         text = _ReplyText()
         has_output = False
         truncated = False
-        discarded_chars = 0
         request_id = None
         started_at = time.perf_counter()
         logged_first_text = False
-        hint = _SPEECH_HINT if attempt == 0 else _RETRY_HINT
-        async with aclosing(generate(_with_speech_hint(chat_ctx, hint))) as chunks:
+        async with aclosing(generate(chat_ctx)) as chunks:
             async for chunk in chunks:
                 if isinstance(chunk, FlushSentinel):
                     yield chunk
@@ -118,12 +111,9 @@ async def stream_phone_reply(
                     logger.info("【耗时】LLM 供应商首正文：%.0fms requestId=%s",
                                 (time.perf_counter() - started_at) * 1000, request_id)
                 spoken = text.push(content) if content else ""
-                if delta and delta.tool_calls:
-                    final_text, discarded = text.finish(truncated=truncated)
-                    spoken += final_text
-                    discarded_chars += discarded
-                    has_output = True
-                has_output = has_output or bool(spoken.strip())
+                # 有可播正文或有工具调用都算这一轮产出了东西；工具调用可以没有 accompanying
+                # 文本。纯空白不算——那种轮次客户会听到一整轮静默，比一句道歉更糟。
+                has_output = has_output or bool(content and content.strip()) or bool(delta and delta.tool_calls)
                 if isinstance(chunk, llm.ChatChunk):
                     if chunk.usage is not None or spoken or (delta and (delta.tool_calls or delta.extra)):
                         if delta and delta.content != (spoken or None):
@@ -131,16 +121,15 @@ async def stream_phone_reply(
                         yield chunk
                 elif spoken:
                     yield spoken
-        final_text, discarded = text.finish(truncated=truncated)
-        discarded_chars += discarded
-        if final_text:
-            has_output = True
-            yield final_text
-        if truncated or discarded_chars:
-            logger.info("【LLM】未完整收尾 requestId=%s truncated=%s discarded_chars=%d",
-                        request_id, truncated, discarded_chars)
+        tail = text.finish()
+        if tail:
+            yield tail
+        if truncated:
+            # 供应商报输出被上限截断：已产出的正文照常播报（走 has_output 分支返回，不会重发）。
+            # 记这一条是为了区分"模型自己收尾"与"被 max_tokens 砍断"——后者是配置问题。
+            logger.info("【LLM】供应商报输出截断，按已生成部分播报 requestId=%s", request_id)
         if has_output:
             return
-        logger.warning("【LLM】回复未生成可播报文本 requestId=%s truncated=%s action=%s",
-                       request_id, truncated, "retry" if attempt == 0 else "fallback")
-    yield _FALLBACK
+        logger.warning("【LLM】整轮零输出 requestId=%s attempt=%d action=%s",
+                       request_id, attempt, "retry" if attempt == 0 else "fallback")
+    yield fallback_reply()

@@ -1,11 +1,13 @@
 """LiveKit LLM adapter for the native DashScope HTTP generation endpoints."""
 
+import re
 from collections.abc import AsyncIterable
 from typing import Any
 
 from livekit.agents import APIConnectionError, APIStatusError, llm
 from livekit.agents.types import DEFAULT_API_CONNECT_OPTIONS, NOT_GIVEN, APIConnectOptions, NotGivenOr
 
+from ....logging_utils import logger
 from ...openai.request import request_body
 from ...phone_reply import TruncatedOutput
 from ...sse import SSELLM, SSEStream
@@ -16,6 +18,13 @@ _RESERVED = frozenset({
     "model", "input", "messages", "parameters", "tools", "tool_choice", "stream", "stream_options",
     "incremental_output", "result_format",
 })
+# 百炼只给名单内的千问文本模型接受 cache_control 标记，其余型号发过去会报参数错误。
+# 名单外的模型不标记即可，仍走厂商默认的隐式缓存。
+_CACHEABLE_QWEN = re.compile(
+    r"qwen(?:(?:4|3\.[5-8])-(?:max|plus|flash)(?:-0902)?|-(?:max|plus|flash)"
+    r"|3-coder-flash|3\.8-(?:2\.4t-a95b|27b))(?:-\d{4}-\d{2}-\d{2})?",
+    re.IGNORECASE,
+)
 
 
 def generation_parameters(params: dict[str, Any]) -> dict[str, Any]:
@@ -25,7 +34,27 @@ def generation_parameters(params: dict[str, Any]) -> dict[str, Any]:
     return body
 
 
-def _messages(chat_ctx: llm.ChatContext, *, multimodal: bool) -> list[dict]:
+def _mark_preamble_cache(messages: list[dict]) -> None:
+    """在开头 system 区块的最后一条上打显式缓存标记。
+
+    缓存块从 messages 开头算到标记处，正好盖住每轮字节一致的人设；之后不断增长的
+    对话历史落在缓存块外，不影响它命中，prefill 因此能复用，首 token 随之提前。
+    """
+    index = 0
+    while index < len(messages) and messages[index]["role"] in ("system", "developer"):
+        index += 1
+    if index == 0:
+        return
+    message = messages[index - 1]
+    content = message.get("content")
+    if isinstance(content, str):
+        message["content"] = content = [{"type": "text", "text": content}]
+    if not content:
+        return
+    content[-1]["cache_control"] = {"type": "ephemeral"}
+
+
+def _messages(chat_ctx: llm.ChatContext, *, multimodal: bool, cache_preamble: bool) -> list[dict]:
     messages, _ = chat_ctx.to_provider_format("openai")
     for message in messages:
         message.pop("extra_content", None)
@@ -39,6 +68,8 @@ def _messages(chat_ctx: llm.ChatContext, *, multimodal: bool) -> list[dict]:
                 {"text": part["text"]} if part["type"] == "text" else {"image": part["image_url"]["url"]}
                 for part in content
             ]
+    if cache_preamble:
+        _mark_preamble_cache(messages)
     return messages
 
 
@@ -70,7 +101,9 @@ class DashScopeLLM(SSELLM):
                 parameters["tool_choice"] = tool_choice
             if parallel_tool_calls is not NOT_GIVEN:
                 parameters["parallel_tool_calls"] = parallel_tool_calls
-        payload = {"model": self.model, "input": {"messages": _messages(chat_ctx, multimodal=self._multimodal)},
+        payload = {"model": self.model,
+                   "input": {"messages": _messages(chat_ctx, multimodal=self._multimodal,
+                                                    cache_preamble=_CACHEABLE_QWEN.fullmatch(self.model) is not None)},
                    "parameters": parameters}
         return _GenerationStream(self, chat_ctx=chat_ctx, tools=tools or [], conn_options=conn_options,
                                  payload=payload)
@@ -125,9 +158,22 @@ class _GenerationStream(SSEStream):
         if usage:
             prompt_tokens = usage.get("input_tokens") or 0
             completion_tokens = usage.get("output_tokens") or 0
+            # finish_reason 是区分“模型自己收尾”与“被输出上限截断”的唯一依据：回复异常
+            # 简短时，stop 说明是模型主动 EOS（上下文污染或提示词问题），length 才是 token
+            # 上限。不记它就只能靠 truncated 反推，定位不了根因。
+            if finish_reason != "stop":
+                logger.warning("【LLM】DashScope 非 stop 收尾 finish_reason=%s output_tokens=%d requestId=%s",
+                               finish_reason, completion_tokens, request_id)
+            else:
+                logger.debug("【LLM】DashScope 收尾 finish_reason=stop output_tokens=%d requestId=%s",
+                             completion_tokens, request_id)
+            # 百炼的缓存明细挂在 prompt_tokens_details 下，与 OpenAI 兼容口径同名；
+            # 旧字段名留着做回退，两种写法都能读到命中与新建的 token 数。
+            details = usage.get("prompt_tokens_details") or usage.get("input_tokens_details") or {}
             self._event_ch.send_nowait(llm.ChatChunk(id=request_id, usage=llm.CompletionUsage(
                 prompt_tokens=prompt_tokens, completion_tokens=completion_tokens,
                 total_tokens=usage.get("total_tokens") or prompt_tokens + completion_tokens,
-                prompt_cached_tokens=(usage.get("input_tokens_details") or {}).get("cached_tokens") or 0,
+                prompt_cached_tokens=details.get("cached_tokens") or 0,
+                cache_creation_tokens=details.get("cache_creation_input_tokens") or 0,
                 reasoning_tokens=(usage.get("output_tokens_details") or {}).get("reasoning_tokens") or 0,
             )))

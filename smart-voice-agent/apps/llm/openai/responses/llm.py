@@ -7,7 +7,12 @@ from urllib.parse import urlsplit
 from livekit.agents import llm
 from livekit.agents.types import NOT_GIVEN, NotGivenOr
 from livekit.plugins.openai import responses
+# responses 包只导出 LLM，流类型要从子模块取（注解在定义期求值，取不到会 import 失败）。
+from livekit.plugins.openai.responses.llm import LLMStream as ResponsesLLMStream
+from openai.types.responses import ResponseIncompleteEvent
 
+from ....logging_utils import logger
+from ...phone_reply import TruncatedOutput
 from ..request import request_body
 
 
@@ -15,6 +20,9 @@ _RUNTIME_FIELDS = frozenset({
     "model", "input", "tools", "tool_choice", "stream", "store", "previous_response_id",
     "conversation", "background",
 })
+# 这两种收尾原因都代表"文本没问题，只是被截断"，与 openai/chat_completions 的
+# length／content_filter 口径一致：播已生成的部分，好过整轮静默再退化成兜底话术。
+_TRUNCATION_REASONS = frozenset({"max_output_tokens", "content_filter"})
 
 
 def responses_request_body(model: str, params: dict[str, Any]) -> dict[str, Any]:
@@ -43,6 +51,40 @@ def responses_request_body(model: str, params: dict[str, Any]) -> dict[str, Any]
     return body
 
 
+def _degrade_truncation(stream: ResponsesLLMStream) -> None:
+    """把 ``response.incomplete`` 的截断收尾降级为可播报的 ``TruncatedOutput``。
+
+    SDK 对 ``response.incomplete`` 一律抛 ``APIStatusError``，异常在流末尾才冒出，此前
+    已产出的正文全部作废，电话侧表现为整轮静默。改成与其余三个 provider 相同的口径：
+    截断就播已生成的部分，只留一条日志区分"模型自己收尾"与"被上限砍断"。
+    """
+    original = stream._handle_response_incomplete
+
+    def handle(event: ResponseIncompleteEvent) -> None:
+        details = event.response.incomplete_details
+        reason = details.reason if details else None
+        if reason not in _TRUNCATION_REASONS:
+            original(event)  # 其余原因仍按 SDK 口径抛错
+            return
+        # websocket 传输以本标记判定本轮正常收尾，不置位会紧跟一个假的连接错误。
+        stream._response_completed = True
+        response_id = event.response.id
+        stream._event_ch.send_nowait(TruncatedOutput(id=response_id))
+        if usage := event.response.usage:
+            cached = usage.input_tokens_details
+            stream._event_ch.send_nowait(llm.ChatChunk(id=response_id, usage=llm.CompletionUsage(
+                prompt_tokens=usage.input_tokens, completion_tokens=usage.output_tokens,
+                total_tokens=usage.total_tokens,
+                prompt_cached_tokens=cached.cached_tokens if cached else 0,
+                cache_creation_tokens=cached.cache_write_tokens if cached else 0,
+            )))
+        logger.info("【LLM】Responses 输出截断，按已生成部分播报 reason=%s responseId=%s",
+                    reason, response_id)
+
+    # chat() 是同步方法，构造与打补丁之间没有 await 点，后台流任务读不到未打补丁的版本。
+    stream._handle_response_incomplete = handle
+
+
 class OpenAIResponsesLLM(responses.LLM):
     @property
     def provider(self) -> str:
@@ -63,4 +105,7 @@ class OpenAIResponsesLLM(responses.LLM):
         # SDK 将 extra_body 合并到请求顶层，保留厂商扩展参数的原始类型。
         if self._body:
             extra["extra_body"] = {**extra.get("extra_body", {}), **self._body}
-        return super().chat(extra_kwargs=extra, **kwargs)
+        stream = super().chat(extra_kwargs=extra, **kwargs)
+        # The pinned SDK turns every incomplete response into a hard error.
+        _degrade_truncation(stream)
+        return stream
