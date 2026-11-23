@@ -10,7 +10,7 @@
 
 <p align="center">
   <a href="https://qidiangk.com/" target="_blank">Website</a> |
-  <a href="https://smartaster.qidiangk.com" target="_blank">🎯 Live Demo</a> |
+  <a href="https://smartcall.qidiangk.com" target="_blank">🎯 Live Demo</a> |
   <a href="#-core-capabilities">Core Capabilities</a> |
   <a href="#-system-architecture">Architecture</a> |
   <a href="#️-tech-stack">Tech Stack</a> |
@@ -42,7 +42,7 @@
 Whether for e-commerce after-sales support, financial debt collection, education enrollment, or enterprise customer service, SmartCall helps businesses significantly reduce labor costs, improve service efficiency, and enhance customer satisfaction through flexible flow orchestration and powerful AI capabilities.
 
 
-> 🎯 **Live Demo**: [https://smartaster.qidiangk.com](https://smartaster.qidiangk.com)
+> 🎯 **Live Demo**: [https://smartcall.qidiangk.com](https://smartcall.qidiangk.com)
 >
 > Username: `demo` ｜ Password: `123456`
 

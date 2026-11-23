@@ -10,7 +10,7 @@
 
 <p align="center">
   <a href="https://qidiangk.com/" target="_blank">官网</a> |
-  <a href="https://smartaster.qidiangk.com" target="_blank">🎯 在线演示</a> |
+  <a href="https://smartcall.qidiangk.com" target="_blank">🎯 在线演示</a> |
   <a href="#-核心能力">核心能力</a> |
   <a href="#-系统架构">系统架构</a> |
   <a href="#-技术栈">技术栈</a> |
@@ -42,7 +42,7 @@
 无论是电商售后、金融催收、教育招生还是企业客服，SmartCall 都能通过灵活的流程编排和强大的 AI 能力，帮助企业大幅降低人工成本、提升服务效率与客户满意度。
 
 
-> 🎯 **在线演示**：[https://smartaster.qidiangk.com](https://smartaster.qidiangk.com)
+> 🎯 **在线演示**：[https://smartcall.qidiangk.com](https://smartcall.qidiangk.com)
 >
 > 账号：`demo` ｜ 密码：`123456`
 
@@ -240,8 +240,8 @@ SmartCall 采用**微服务 + 单体双模架构**，既支持微服务独立部
 1. 创建数据库：
 
 ```sql
-CREATE DATABASE smartaster DEFAULT CHARACTER SET utf8mb4 COLLATE utf8mb4_general_ci;
-CREATE DATABASE smartaster_asterisk DEFAULT CHARACTER SET utf8mb4 COLLATE utf8mb4_general_ci;
+CREATE DATABASE smartcall DEFAULT CHARACTER SET utf8mb4 COLLATE utf8mb4_general_ci;
+CREATE DATABASE asterisk DEFAULT CHARACTER SET utf8mb4 COLLATE utf8mb4_general_ci;
 ```
 
 2. 导入 SQL 脚本：
