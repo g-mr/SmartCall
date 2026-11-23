@@ -209,6 +209,18 @@ public class VoiceConfiguration {
 
 Stars, issues, and pull requests are welcome.
 
+## Support the project
+
+If SmartCall has been helpful, consider buying the author a coffee to support ongoing maintenance and improvements. Thank you for your support!
+
+<p align="center">
+  <a href="docs/images/donate-wechat.jpg">
+    <img src="docs/images/donate-wechat.jpg" alt="Donate via WeChat Pay" width="260" />
+  </a>
+  <br />
+  <sub>Scan with WeChat · Click the image to view the original</sub>
+</p>
+
 ## License
 
 Licensed under [Apache License 2.0](LICENSE), which permits commercial use. Follow its terms and retain applicable copyright and license notices.

@@ -209,6 +209,18 @@ public class VoiceConfiguration {
 
 欢迎 Star 支持，或通过 Issue、Pull Request 反馈问题和参与贡献。
 
+## 捐赠支持
+
+如果 SmartCall 对你有所帮助，欢迎请作者喝一杯咖啡，支持项目的持续维护与改进。感谢你的支持！
+
+<p align="center">
+  <a href="docs/images/donate-wechat.jpg">
+    <img src="docs/images/donate-wechat.jpg" alt="微信支付捐赠二维码" width="260" />
+  </a>
+  <br />
+  <sub>微信扫码支持 · 点击图片可查看原图</sub>
+</p>
+
 ## 开源协议
 
 本项目采用 [Apache License 2.0](LICENSE)，允许商业使用，请遵守许可证并保留适用的版权及许可声明。
