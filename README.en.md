@@ -14,9 +14,9 @@
 </p>
 
 <p align="center">
-  <a href="https://qidiangk.com/">Website</a> ·
-  <a href="https://qidiangk.com/">Documentation</a> ·
-  <a href="https://smartaster.qidiangk.com">Live Demo</a> ·
+  <a href="https://qidiangk.com">Website</a> ·
+  <a href="https://qidiangk.com/docs">Documentation</a> ·
+  <a href="https://smartcall.qidiangk.com">Live Demo</a> ·
   <a href="README.md">中文</a>
 </p>
 
@@ -85,7 +85,7 @@ cp script/.env.example script/.env
 
 - Fill in the ASR, LLM, and TTS endpoints and credentials in [`DemoConfig.java`](smart-demo/src/main/java/com/smart/demo/config/DemoConfig.java), using models and voices enabled for your account.
 - Set `external_signaling_address` and `external_media_address` in [`pjsip.conf`](script/config/asterisk/pjsip.conf) to the deployment machine's IP reachable by your softphone.
-- For an all-container deployment, set the AGI address in [`extensions.conf`](script/config/asterisk/extensions.conf) to `agi://smart-call:4573/realtime.agi`. Keep the template defaults for addresses and credentials in `script/.env`; see the [documentation](https://qidiangk.com/) for custom settings.
+- For an all-container deployment, set the AGI address in [`extensions.conf`](script/config/asterisk/extensions.conf) to `agi://smart-call:4573/realtime.agi`. Keep the template defaults for addresses and credentials in `script/.env`; see the [documentation](https://qidiangk.com/docs) for custom settings.
 
 **2. Build the application images**
 
@@ -124,7 +124,7 @@ The current [`OutboundCallController`](smart-demo/src/main/java/com/smart/demo/c
 docker compose logs -f smart-agent
 ```
 
-See the [documentation](https://qidiangk.com/) for further usage and configuration.
+See the [documentation](https://qidiangk.com/docs) for further usage and configuration.
 
 ### Integrate into an existing application
 
@@ -144,7 +144,7 @@ Run `mvn -pl smart-voice-realtime -am install -DskipTests` from the repository r
 
 **2. Prepare services**
 
-Reuse the infrastructure above, replace the example application with your own, and follow the [documentation](https://qidiangk.com/) to configure telephony and Agent connections. The example uses Model Studio models. Set `DASHSCOPE_API_KEY` before starting the application, using a Beijing-region key with access to the selected models.
+Reuse the infrastructure above, replace the example application with your own, and follow the [documentation](https://qidiangk.com/docs) to configure telephony and Agent connections. The example uses Model Studio models. Set `DASHSCOPE_API_KEY` before starting the application, using a Beijing-region key with access to the selected models.
 
 **3. Declare one Bean**
 
@@ -197,12 +197,12 @@ public class VoiceConfiguration {
 
 </details>
 
-[`smart-demo`](smart-demo) provides [session configuration](smart-demo/src/main/java/com/smart/demo/config/DemoConfig.java) and [outbound API](smart-demo/src/main/java/com/smart/demo/controller/OutboundCallController.java) examples. Combine models, add custom adapters, and connect business services through tools and interceptors. See the [documentation](https://qidiangk.com/) for configuration, usage, model extensions, and cluster deployment.
+[`smart-demo`](smart-demo) provides [session configuration](smart-demo/src/main/java/com/smart/demo/config/DemoConfig.java) and [outbound API](smart-demo/src/main/java/com/smart/demo/controller/OutboundCallController.java) examples. Combine models, add custom adapters, and connect business services through tools and interceptors. See the [documentation](https://qidiangk.com/docs) for configuration, usage, model extensions, and cluster deployment.
 
 ## Documentation and community
 
 - Website: [qidiangk.com](https://qidiangk.com/)
-- Documentation: [qidiangk.com](https://qidiangk.com/)
+- Documentation: [qidiangk.com](https://qidiangk.com/docs)
 - Source: [GitHub](https://github.com/g-mr/SmartCall) · [Gitee](https://gitee.com/gdzWork/SmartCall) · [AtomGit](https://gitcode.com/ding1254646/SmartCall)
 - Articles: [Source code and integration practices](https://blog.csdn.net/ding1254646)
 - Email: [ding931226@yeah.net](mailto:ding931226@yeah.net)
@@ -231,7 +231,7 @@ Licensed under [Apache License 2.0](LICENSE), which permits commercial use. Foll
 
 Visit the website, try the live demo, or contact us to discuss purchasing the commercial edition and your business needs.
 
-**[Explore SmartCall](https://qidiangk.com/) · [Try the live demo](https://smartaster.qidiangk.com) · [Sales inquiries](mailto:ding931226@yeah.net)**
+**[Explore SmartCall](https://qidiangk.com/) · [Try the live demo](https://smartcall.qidiangk.com) · [Sales inquiries](mailto:ding931226@yeah.net)**
 
 ---
 

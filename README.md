@@ -14,9 +14,9 @@
 </p>
 
 <p align="center">
-  <a href="https://qidiangk.com/">官网</a> ·
-  <a href="https://qidiangk.com/">使用文档</a> ·
-  <a href="https://smartaster.qidiangk.com">在线演示</a> ·
+  <a href="https://qidiangk.com">官网</a> ·
+  <a href="https://qidiangk.com/docs">使用文档</a> ·
+  <a href="https://smartcall.qidiangk.com">在线演示</a> ·
   <a href="README.en.md">English</a>
 </p>
 
@@ -85,7 +85,7 @@ cp script/.env.example script/.env
 
 - 填写 [`DemoConfig.java`](smart-demo/src/main/java/com/smart/demo/config/DemoConfig.java) 中 ASR、LLM、TTS 的服务地址和认证信息，使用已开通权限的模型与音色。
 - 将 [`pjsip.conf`](script/config/asterisk/pjsip.conf) 的 `external_signaling_address` 和 `external_media_address` 改为软电话可达的部署机器 IP。
-- 全容器部署时，将 [`extensions.conf`](script/config/asterisk/extensions.conf) 的 AGI 地址设为 `agi://smart-call:4573/realtime.agi`。自定义配置见[使用文档](https://qidiangk.com/)。
+- 全容器部署时，将 [`extensions.conf`](script/config/asterisk/extensions.conf) 的 AGI 地址设为 `agi://smart-call:4573/realtime.agi`。自定义配置见[使用文档](https://qidiangk.com/docs)。
 
 **2. 构建应用镜像**
 
@@ -124,7 +124,7 @@ curl -X POST http://127.0.0.1:9999/api/calls/outbound -H "Content-Type: applicat
 docker compose logs -f smart-agent
 ```
 
-更多使用与配置说明见[使用文档](https://qidiangk.com/)。
+更多使用与配置说明见[使用文档](https://qidiangk.com/docs)。
 
 ### 集成到已有项目
 
@@ -144,7 +144,7 @@ docker compose logs -f smart-agent
 
 **2. 准备服务**
 
-集成时可复用上述基础服务，将示例应用替换为自己的应用，电话与 Agent 连接参照[使用文档](https://qidiangk.com/)配置。下面使用百炼模型，启动应用前设置 `DASHSCOPE_API_KEY`，使用已开通相应模型权限的北京地域 API Key。
+集成时可复用上述基础服务，将示例应用替换为自己的应用，电话与 Agent 连接参照[使用文档](https://qidiangk.com/docs)配置。下面使用百炼模型，启动应用前设置 `DASHSCOPE_API_KEY`，使用已开通相应模型权限的北京地域 API Key。
 
 **3. 声明一个 Bean**
 
@@ -197,12 +197,12 @@ public class VoiceConfiguration {
 
 </details>
 
-[`smart-demo`](smart-demo) 提供[会话配置](smart-demo/src/main/java/com/smart/demo/config/DemoConfig.java)和[外呼接口](smart-demo/src/main/java/com/smart/demo/controller/OutboundCallController.java)示例。模型可自由组合并扩展自定义适配器，业务可通过工具调用和拦截器接入；服务配置、使用方式、模型扩展及集群部署详见[使用文档](https://qidiangk.com/)。
+[`smart-demo`](smart-demo) 提供[会话配置](smart-demo/src/main/java/com/smart/demo/config/DemoConfig.java)和[外呼接口](smart-demo/src/main/java/com/smart/demo/controller/OutboundCallController.java)示例。模型可自由组合并扩展自定义适配器，业务可通过工具调用和拦截器接入；服务配置、使用方式、模型扩展及集群部署详见[使用文档](https://qidiangk.com/docs)。
 
 ## 文档与社区
 
-- 官方网站：[qidiangk.com](https://qidiangk.com/)
-- 使用文档：[qidiangk.com](https://qidiangk.com/)
+- 官方网站：[qidiangk.com](https://qidiangk.com)
+- 使用文档：[qidiangk.com](https://qidiangk.com/docs)
 - 源码仓库：[GitHub](https://github.com/g-mr/SmartCall) · [Gitee](https://gitee.com/gdzWork/SmartCall) · [AtomGit](https://gitcode.com/ding1254646/SmartCall)
 - 技术文章：[源码解析与实践](https://blog.csdn.net/ding1254646)
 - 联系邮箱：[ding931226@yeah.net](mailto:ding931226@yeah.net)
@@ -231,7 +231,7 @@ public class VoiceConfiguration {
 
 欢迎前往官网了解产品，体验在线演示，或联系我们咨询商业版采购与业务需求。
 
-**[了解商业版](https://qidiangk.com/) · [在线体验](https://smartaster.qidiangk.com) · [咨询购买](mailto:ding931226@yeah.net)**
+**[了解商业版](https://qidiangk.com) · [在线体验](https://smartcall.qidiangk.com) · [咨询购买](mailto:ding931226@yeah.net)**
 
 ---
 
