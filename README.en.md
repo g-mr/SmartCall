@@ -202,7 +202,7 @@ public class VoiceConfiguration {
 ## Documentation and community
 
 - Website: [qidiangk.com](https://qidiangk.com/)
-- Documentation: [qidiangk.com](https://qidiangk.com/docs)
+- Documentation: [qidiangk.com/docs](https://qidiangk.com/docs)
 - Source: [GitHub](https://github.com/g-mr/SmartCall) · [Gitee](https://gitee.com/gdzWork/SmartCall) · [AtomGit](https://gitcode.com/ding1254646/SmartCall)
 - Articles: [Source code and integration practices](https://blog.csdn.net/ding1254646)
 - Email: [ding931226@yeah.net](mailto:ding931226@yeah.net)
@@ -231,7 +231,7 @@ Licensed under [Apache License 2.0](LICENSE), which permits commercial use. Foll
 
 Visit the website, try the live demo, or contact us to discuss purchasing the commercial edition and your business needs.
 
-**[Explore SmartCall](https://qidiangk.com/) · [Try the live demo](https://smartcall.qidiangk.com) · [Sales inquiries](mailto:ding931226@yeah.net)**
+**[Explore SmartCall](https://qidiangk.com/) · [Try the live demo](https://smartcall.qidiangk.com)**
 
 ---
 

@@ -202,7 +202,7 @@ public class VoiceConfiguration {
 ## 文档与社区
 
 - 官方网站：[qidiangk.com](https://qidiangk.com)
-- 使用文档：[qidiangk.com](https://qidiangk.com/docs)
+- 使用文档：[qidiangk.com/docs](https://qidiangk.com/docs)
 - 源码仓库：[GitHub](https://github.com/g-mr/SmartCall) · [Gitee](https://gitee.com/gdzWork/SmartCall) · [AtomGit](https://gitcode.com/ding1254646/SmartCall)
 - 技术文章：[源码解析与实践](https://blog.csdn.net/ding1254646)
 - 联系邮箱：[ding931226@yeah.net](mailto:ding931226@yeah.net)
@@ -231,7 +231,7 @@ public class VoiceConfiguration {
 
 欢迎前往官网了解产品，体验在线演示，或联系我们咨询商业版采购与业务需求。
 
-**[了解商业版](https://qidiangk.com) · [在线体验](https://smartcall.qidiangk.com) · [咨询购买](mailto:ding931226@yeah.net)**
+**[了解商业版](https://qidiangk.com) · [在线体验](https://smartcall.qidiangk.com)**
 
 ---
 
