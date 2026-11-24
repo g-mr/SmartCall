@@ -1,469 +1,240 @@
 <p align="center">
-  <img src="docs/images/logo.png" alt="SmartCall Logo" width="200"/>
+  <img src="docs/images/logo.png" alt="SmartCall Logo" width="200" />
 </p>
 
 <h1 align="center">SmartCall · AI-Powered Contact Center</h1>
 
 <p align="center">
-  <strong>An AI-driven intelligent customer service call center system — empowering every call with intelligence</strong>
+  <strong>An AI-powered customer service contact center — bringing intelligence to every call</strong>
 </p>
 
 <p align="center">
-  <a href="https://qidiangk.com/" target="_blank">Website</a> |
-  <a href="https://smartcall.qidiangk.com" target="_blank">🎯 Live Demo</a> |
-  <a href="#-core-capabilities">Core Capabilities</a> |
-  <a href="#-system-architecture">Architecture</a> |
-  <a href="#️-tech-stack">Tech Stack</a> |
-  <a href="#-quick-start">Quick Start</a>
+  Add a dependency and declare one Bean to bring AI voice calling to your Spring Boot application.<br />
+  Embed it in a monolith or a microservice.
 </p>
 
 <p align="center">
-  <a href="README.md">中文</a> |
-  <a href="README.en.md">English</a>
+  <a href="https://qidiangk.com">Website</a> ·
+  <a href="https://qidiangk.com/docs">Documentation</a> ·
+  <a href="https://smartcall.qidiangk.com">Live Demo</a> ·
+  <a href="README.md">中文</a>
 </p>
 
 <p align="center">
-  <img src="https://img.shields.io/badge/Java-17-blue" alt="Java 17"/>
-  <img src="https://img.shields.io/badge/Spring%20Boot-3.5-green" alt="Spring Boot 3.5"/>
-  <img src="https://img.shields.io/badge/Spring%20Cloud-2025-blue" alt="Spring Cloud"/>
-  <img src="https://img.shields.io/badge/Asterisk-PJSIP-orange" alt="Asterisk"/>
-  <img src="https://img.shields.io/badge/MyBatis--Flex-1.11.5-brightgreen" alt="MyBatis-Flex"/>
-  <img src="https://img.shields.io/badge/Vue-3.x-green" alt="Vue 3"/>
-  <img src="https://img.shields.io/badge/License-Apache 2.0-red" alt="License"/>
-  <img src="https://img.shields.io/badge/Author-mr.g-blue" alt="Author"/>
+  <img src="https://img.shields.io/badge/Java-21-blue" alt="Java 21" />
+  <img src="https://img.shields.io/badge/Spring%20Boot-3.5.8-6db33f" alt="Spring Boot 3.5.8" />
+  <img src="https://img.shields.io/badge/Asterisk-22-orange" alt="Asterisk 22" />
+  <img src="https://img.shields.io/badge/LiveKit-Agents-00a6a6" alt="LiveKit Agents" />
+  <a href="LICENSE"><img src="https://img.shields.io/badge/License-Apache%202.0-blue" alt="Apache 2.0" /></a>
+  <img src="https://img.shields.io/badge/Author-mr.g-blue" alt="Author mr.g" />
 </p>
 
 ---
 
-## 📖 Introduction
+## Introduction
 
-**SmartCall** is a next-generation intelligent customer service call center system built on AI large language models and the Asterisk communication engine. The system deeply integrates core capabilities including **AI voice bots**, **intelligent IVR flow orchestration**, **real-time Automatic Speech Recognition (ASR)**, **Text-to-Speech (TTS)**, and **LLM-powered intent recognition**, providing enterprises with a full-chain AI customer service solution from intelligent inbound call handling to smart outbound dialing.
+**SmartCall** is an easy-to-integrate, open-source AI voice calling framework. Add the dependency, configure telephony and model services, and declare one Bean to bring AI conversations to your Spring Boot application. Use it for customer service, phone inquiries, and follow-up calls.
 
-Whether for e-commerce after-sales support, financial debt collection, education enrollment, or enterprise customer service, SmartCall helps businesses significantly reduce labor costs, improve service efficiency, and enhance customer satisfaction through flexible flow orchestration and powerful AI capabilities.
+Embed it in an existing monolith or microservice and keep your business systems. The framework handles telephony, sessions, and model interaction so you can focus on conversation design and business logic.
 
+## Capabilities
 
-> 🎯 **Live Demo**: [https://smartcall.qidiangk.com](https://smartcall.qidiangk.com)
->
-> Username: `demo` ｜ Password: `123456`
+- **Simple integration**: Spring Boot auto-configuration and one session configuration Bean for incoming calls.
+- **Natural conversations**: Streaming ASR → LLM → TTS, interruptions, false interruption recovery, and idle prompts, with optional echo cancellation and LLM / TTS pre-generation.
+- **Per-call customization**: Configure models, voices, instructions, and greetings independently for each call to suit customer service, inquiries, and follow-ups.
+- **Flexible models**: Combine Model Studio, DeepSeek, Alibaba Cloud NLS, Doubao TTS, and OpenAI-compatible LLM adapters across providers; add custom adapters or connect self-hosted services using compatible protocols.
+- **Inbound and outbound**: Answer, dial, and hang up calls; transfer to a queue or a specific destination, with optional AI conversation resumption afterward.
+- **Business extensions**: Connect orders, tickets, knowledge bases, and other business APIs through tools and turn interceptors so conversations can take action.
+- **Conversation records**: Receive turn text, audio, and interruption status through the recording interface for storage and further analysis.
+- **Flexible deployment**: Docker Compose scripts start the example and its dependencies with one command after setup; embed the framework in monoliths, microservices, or multiple instances.
 
-> **SmartCall** provides comprehensive deployment and development documentation: [qidiangk.com](https://qidiangk.com/docs/deploy), covering key steps including development environment setup, server startup, frontend execution, microservice deployment, and standalone deployment.
+## Architecture
 
-> 💡 This project focuses on the core technical direction of **deep integration between traditional call centers and AI large language models**, centering on key pipelines such as IVR flow orchestration, ASR speech recognition, TTS speech synthesis, LLM intent recognition, and AI agent knowledge base Q&A. It is committed to building natural, fluid intelligent conversational interactions between AI customer service bots and users. The project adopts a clean modular architecture with a solid foundation for extensibility — developers can build upon it to implement secondary development tailored to specific business needs, flexibly extending operational management modules such as agent management, line management, and ticketing systems along with their frontend interfaces. If this project has been helpful to you, please consider giving it a Star — it's our greatest motivation for continuous iteration and improvement ⭐
+```mermaid
+flowchart TB
+    subgraph App["Your Spring Boot application · monolith / microservice"]
+        Config["One session configuration Bean"] --> SmartCall["SmartCall · sessions and call control"]
+        Business["Business APIs / tools / turn records"] <--> SmartCall
+    end
+    Phone["Phone / SIP extension"] <-->|"SIP / RTP"| Asterisk["Asterisk"]
+    Asterisk <-->|"FastAGI / AMI · call control"| SmartCall
+    Asterisk <-->|"SIP / RTP · audio"| SIP["LiveKit SIP"]
+    SIP <--> LiveKit["LiveKit Server"]
+    LiveKit <-->|"Realtime audio"| Agent["Python Agent"]
+    SmartCall -->|"Rooms / dispatch"| LiveKit
+    SmartCall <-->|"WebSocket · configuration / events / tools"| Agent
+    Agent <--> Models["ASR → LLM → TTS · combine or extend"]
+    SmartCall -.->|"Optional"| Redis["Redis · session directory / remote commands"]
+```
 
-## ✨ Core Capabilities
+This shows the built-in Python Agent pipeline: Spring Boot handles call control and business orchestration, while audio travels through Asterisk, LiveKit SIP, and LiveKit to the Agent. Redis is optional for the framework's cross-instance routing.
 
-### 🤖 AI Intelligent Response
+## Quick start
 
-- **LLM Intent Recognition** — Integrates mainstream large language models including Qwen (DashScope) and DeepSeek, achieving precise inbound call intent classification through prompt engineering, with support for custom intent configuration
-- **AI Agent Conversation** — Built-in knowledge base agent integration (connected to MaxKB), enabling AI bots to conduct multi-turn intelligent Q&A based on enterprise knowledge bases. Supports automatic conversation context management by caller ID, agent selection, and session management. Architecturally employs a `NodeGranter` plugin design, extensible to integrate with any AI Agent platform such as Dify, Coze, and FastGPT
-- **Regex + Model Dual Engine** — Intent determination supports a dual strategy of fast regex matching and deep AI model recognition, balancing response speed with recognition accuracy
-- **Sentiment Analysis** — Integrates Alibaba Cloud NLP sentiment analysis to detect customer emotion changes in real time, automatically escalating negative sentiment to human agents
-- **AI Information Extraction** — Automatically extracts structured key information such as names, addresses, and order numbers from customer conversations using LLMs, eliminating manual data entry
-- **End-to-End Realtime Model Support** — Natively supports end-to-end realtime speech models, connecting providers such as Alibaba Cloud Bailian Omni / Audio series through the `RealtimeModelAdapter` strategy pattern, with streaming voice interaction, server-side VAD barge-in, and automatic sample-rate adaptation. See **End-to-End Realtime Model Support** below for details
+### Start the example with one command
 
-### 🔊 End-to-End Realtime Model Support
+The [`script`](script) directory provides Docker Compose configuration. Prepare **Java 21, Maven, Docker, and Docker Compose**, then follow these steps to build, start, and verify the example.
 
-In addition to the cascaded "ASR + LLM + TTS" pipeline, the system natively supports **end-to-end realtime dialogue models**: call audio is piped directly to the model server over a full-duplex AudioSocket media stream, and the model completes the full "listen-think-speak" cycle end to end — eliminating intermediate stages for a near-human conversational experience.
+**1. Configure models and connections**
 
-**Architecture**: A `RealtimeModelAdapter` strategy pattern with factory-based routing automatically selects the vendor adapter by the agent's configured `provider`. The built-in `BailianRealtimeAdapter` integrates the Alibaba Cloud Bailian (DashScope) Omni / Audio series realtime models over the OpenAI Realtime-compatible protocol, keeping the business layer fully decoupled from vendor-specific details.
+Copy the environment template from the repository root:
 
-**Key Features**:
+```bash
+cp script/.env.example script/.env
+```
 
-- **Native streaming voice interaction** — audio is streamed in both directions in real time with low time-to-first-response;
-- **Server-side VAD barge-in** — playback stops instantly the moment the user starts speaking, seamlessly entering the next conversation turn;
-- **Automatic sample-rate adaptation** — sample rates are negotiated by model type: the `qwen3.5-omni` series supports 8kHz passthrough in telephony scenarios, while fixed-rate models are transparently resampled by the media pipeline.
+- Fill in the ASR, LLM, and TTS endpoints and credentials in [`DemoConfig.java`](smart-demo/src/main/java/com/smart/demo/config/DemoConfig.java), using models and voices enabled for your account.
+- Set `external_signaling_address` and `external_media_address` in [`pjsip.conf`](script/config/asterisk/pjsip.conf) to the deployment machine's IP reachable by your softphone.
+- For an all-container deployment, set the AGI address in [`extensions.conf`](script/config/asterisk/extensions.conf) to `agi://smart-call:4573/realtime.agi`. Keep the template defaults for addresses and credentials in `script/.env`; see the [documentation](https://qidiangk.com/docs) for custom settings.
 
-**Advantages**: removing the ASR / TTS intermediate stages delivers significantly lower latency than the cascaded approach; audio is fully streamed with no file-based relay, and the session orchestration layer efficiently supports large numbers of concurrent realtime sessions.
+**2. Build the application images**
 
-**Configuration Example** (agent configuration mapped to the runtime `RealtimeSessionConfig`):
+Run from the repository root. The project's Jib plugin builds the Java image, and the Dockerfile builds the Python Agent image. Image tags match the Compose configuration.
 
-```json
-{
-  "provider": "bailian",
-  "model": "qwen3.5-omni-flash-realtime",
-  "apiKey": "sk-xxxx",
-  "voice": "Cherry",
-  "instructions": "You are an enterprise customer service assistant. Please answer customer questions concisely and politely...",
-  "modelParams": { "turnDetectionType": "semantic_vad" }
+```bash
+mvn -pl smart-demo -am clean package jib:dockerBuild -DskipTests
+docker build -t smart/smart-agent:2.0.0 ./smart-voice-agent
+```
+
+**3. Start services**
+
+```bash
+cd script
+docker compose up -d
+docker compose ps
+```
+
+**4. Verify inbound and outbound calls**
+
+**Inbound**: Register a SIP softphone with the deployment machine on `5060/UDP`, using username `1001`, password `1001@123`, and `ulaw` / `alaw`. Once registered, dial any numeric destination with at least two digits, such as `1000` or `12345`, to start an AI conversation. No matching destination extension needs to be created.
+
+**Outbound**: End the inbound test and keep extension `1001` registered and idle. Request the example outbound endpoint from the deployment machine:
+
+```bash
+curl -X POST http://127.0.0.1:9999/api/calls/outbound -H "Content-Type: application/json" -d '{"number":"1001"}'
+```
+
+A normal response is HTTP `202`, containing `callId` and `submission`; `ACCEPTED` means the call was submitted. Answer the softphone when it rings to talk to the AI. For remote requests, replace `127.0.0.1` with the deployment machine's IP.
+
+The current [`OutboundCallController`](smart-demo/src/main/java/com/smart/demo/controller/OutboundCallController.java) builds `PJSIP/{number}@1001`, so this request calls back the test extension. To call real external numbers, replace the trailing `1001` with a configured SIP trunk name, rebuild the example image, and pass the destination as `number`.
+
+**Logs**: Read `smart-call` logs in the host's bind-mounted `script/logs/aicc/` directory (container path `/smart/boot/logs/`). For `smart-agent` console logs, run from `script`:
+
+```bash
+docker compose logs -f smart-agent
+```
+
+See the [documentation](https://qidiangk.com/docs) for further usage and configuration.
+
+### Integrate into an existing application
+
+Requirements: **Java 21 and Spring Boot 3.5.8**. Add the dependency, configure services, and declare one Bean.
+
+**1. Add the dependency**
+
+Run `mvn -pl smart-voice-realtime -am install -DskipTests` from the repository root, then add the dependency to your Spring Boot project:
+
+```xml
+<dependency>
+    <groupId>com.qidiangk.smart</groupId>
+    <artifactId>smart-voice-realtime</artifactId>
+    <version>2.0.0</version>
+</dependency>
+```
+
+**2. Prepare services**
+
+Reuse the infrastructure above, replace the example application with your own, and follow the [documentation](https://qidiangk.com/docs) to configure telephony and Agent connections. The example uses Model Studio models. Set `DASHSCOPE_API_KEY` before starting the application, using a Beijing-region key with access to the selected models.
+
+**3. Declare one Bean**
+
+Once services are configured, place `VoiceConfiguration` inside your application's component scan. Models, voice, and endpoints are configured; adjust the instructions and greeting for your use case.
+
+<details>
+<summary><strong>Expand the single-Bean integration example</strong></summary>
+
+```java
+import com.qidiangk.smart.voice.realtime.api.RealtimeSessionConfigProvider;
+import com.qidiangk.smart.voice.realtime.model.*;
+import org.springframework.beans.factory.annotation.Value;
+import org.springframework.context.annotation.Bean;
+import org.springframework.context.annotation.Configuration;
+
+import java.util.List;
+
+@Configuration(proxyBeanMethods = false)
+public class VoiceConfiguration {
+
+    @Bean
+    RealtimeSessionConfigProvider conversationConfig(@Value("${DASHSCOPE_API_KEY}") String apiKey) {
+        var auth = new ModelAuthConfig().setApiKey(apiKey);
+        var endpoint = "wss://dashscope.aliyuncs.com/api-ws/v1/inference";
+
+        var asr = new BoundModel()
+                .setSlot(ModelSlot.ASR).setProvider(ModelProvider.DASHSCOPE)
+                .setAdapter(ModelAdapter.FUN_ASR_REALTIME).setModel("paraformer-realtime-8k-v2")
+                .setEndpoint(endpoint).setAuthConfig(auth);
+
+        var llm = new BoundModel()
+                .setSlot(ModelSlot.LLM).setProvider(ModelProvider.DASHSCOPE)
+                .setAdapter(ModelAdapter.CHAT_COMPLETIONS).setModel("qwen-plus")
+                .setEndpoint("https://dashscope.aliyuncs.com/compatible-mode/v1")
+                .setAuthConfig(auth);
+
+        var tts = new BoundModel()
+                .setSlot(ModelSlot.TTS).setProvider(ModelProvider.DASHSCOPE)
+                .setAdapter(ModelAdapter.COSYVOICE).setModel("cosyvoice-v3-flash")
+                .setEndpoint(endpoint).setVoice("longanyang").setAuthConfig(auth);
+
+        return call -> new RealtimeSessionConfig()
+                .setExecutionMode(ExecutionMode.PYTHON_AGENT)
+                .setGreeting("Hello, I am your SmartCall voice assistant. How can I help?")
+                .setInstructions("You are a telephone voice assistant. Answer briefly and naturally in Chinese.")
+                .setModels(List.of(asr, llm, tts));
+    }
 }
 ```
 
-**Extensibility**: integrating a new end-to-end model provider only requires implementing the `RealtimeModelAdapter` interface and registering it as a Spring Bean — the factory automatically discovers it and routes by `provider`, with no changes to the business orchestration code.
+</details>
 
-### 📞 Intelligent IVR Flow Orchestration
+[`smart-demo`](smart-demo) provides [session configuration](smart-demo/src/main/java/com/smart/demo/config/DemoConfig.java) and [outbound API](smart-demo/src/main/java/com/smart/demo/controller/OutboundCallController.java) examples. Combine models, add custom adapters, and connect business services through tools and interceptors. See the [documentation](https://qidiangk.com/docs) for configuration, usage, model extensions, and cluster deployment.
 
-- **Visual Flow Designer** — A drag-and-drop IVR flow orchestrator built on LogicFlow, supporting node connections, conditional branching, and sub-flow nesting
-- **Rich Flow Nodes**:
-    - 🎙️ **Voice Playback (Say)** — Real-time TTS-synthesized voice announcements with SpEL expression support for dynamic content
-    - 🎧 **Speech Recognition & Listen (Answer)** — Real-time ASR speech-to-text, capturing customer voice commands with real-time barge-in support
-    - 🔢 **DTMF Collection (Received)** — Supports keypad input collection
-    - 🧠 **Intent Recognition (Intention)** — LLM-driven multi-intent classification node
-    - 🤖 **Agent Conversation (Agent)** — Invokes knowledge base agents for multi-turn Q&A with context memory and dynamic agent selection
-    - 🔀 **Conditional Branch (Condition)** — Dynamic conditional routing based on SpEL expressions
-    - 📋 **Information Extraction (Extract)** — AI-powered automatic extraction of structured key information from conversations
-    - 🔌 **HTTP Service Call (Service)** — Directly invoke external APIs within flows for real-time business data queries
-    - 📜 **Script Execution (Script)** — Supports online Groovy / JavaScript script writing and debugging
-    - 🔗 **Transfer to Agent (Transfer)** — Intelligent queue distribution with agent group strategy-based routing
-    - 📂 **Sub-flow Invocation (Child)** — Modular flow reuse to reduce orchestration complexity
-    - 📌 **Variable Assignment (Variable)** — Dynamic global variable management for inter-flow data passing
-    - 📴 **Hangup (Hangup)** — Supports playing a closing message before disconnection
-    - 📩 **SMS Sending (SMS)** — Sends verification code and notification SMS via SMS template code (`smsCode`), with phone number and template parameters dynamically evaluated by SpEL expressions; executed asynchronously without blocking the flow, ideal for identity verification, business notifications, and post-call SMS follow-up scenarios
-- **Online Debugging Tools** — Built-in HTTP API tester and script syntax validator (JavaScript / Groovy Lint) for instant node testing during flow editing
+## Documentation and community
 
-### 🔐 Enterprise-Grade Architecture Foundation
+- Website: [qidiangk.com](https://qidiangk.com/)
+- Documentation: [qidiangk.com](https://qidiangk.com/docs)
+- Source: [GitHub](https://github.com/g-mr/SmartCall) · [Gitee](https://gitee.com/gdzWork/SmartCall) · [AtomGit](https://gitcode.com/ding1254646/SmartCall)
+- Articles: [Source code and integration practices](https://blog.csdn.net/ding1254646)
+- Email: [ding931226@yeah.net](mailto:ding931226@yeah.net)
 
-- **Microservice + Standalone Dual Mode** — Built on Spring Cloud, supporting independent microservice deployment or one-click standalone startup, flexibly adapting to scenarios of different scales
-- **RBAC Permission System** — Role-based fine-grained access control down to the button level
-- **Multi-Tenant Architecture** — Native multi-tenant data isolation, serving multiple enterprises with a single system
-- **OAuth2 Unified Authentication** — Centralized identity authentication gateway supporting multiple client types
-- **API Gateway** — Unified routing, authentication filtering, CORS handling, access logging, and rate limiting
+Stars, issues, and pull requests are welcome.
 
-## 🧩 Extensible Capabilities
+## Support the project
 
-This project provides complete data models and extension interfaces at the architecture level for the following operational management features. Developers can perform secondary development based on the existing framework and API layer:
+If SmartCall has been helpful, consider buying the author a coffee to support ongoing maintenance and improvements. Thank you for your support!
 
-| Module | Extension Foundation | Description |
-| --- | --- | --- |
-| 📊 Analytics Dashboard | Call data models & statistics VOs | Multi-dimensional analysis including call trends, AI/human ratios, and agent performance |
-| 👥 Agent Management | PJSIP queue strategies & SSE status push | Full agent lifecycle management, real-time status monitoring, call hold/transfer |
-| 📋 Call Records (CDR) | Call record entities & transfer chain data | Complete call logs, AI call filtering, recording management, failed call statistics |
-| 📤 Smart Outbound Dialing | Outbound task entities & distributed scheduling | Batch dialing, intelligent redial, multi-bot concurrency, deduplication |
-| 📡 Line Management | Asterisk PJSIP endpoints & registration data | SIP trunk registration, status monitoring, multi-line intelligent routing |
+<p align="center">
+  <a href="docs/images/donate-wechat.jpg">
+    <img src="docs/images/donate-wechat.jpg" alt="Donate via WeChat Pay" width="260" />
+  </a>
+  <br />
+  <sub>Scan with WeChat · Click the image to view the original</sub>
+</p>
 
-## 🏗️ System Architecture
+## License
 
-SmartCall adopts a **microservice + standalone dual-mode architecture**, supporting both independent microservice deployment for high availability and elastic scaling, and one-click standalone startup for rapid deployment — flexibly adapting to enterprise scenarios of different scales.
+Licensed under [Apache License 2.0](LICENSE), which permits commercial use. Follow its terms and retain applicable copyright and license notices.
 
-### Architecture Topology
+## SmartCall Commercial Edition
 
-<img src="docs/images/mermaid.png" alt="System Architecture Topology" />
+**Bring AI customer service into your business.** SmartCall Commercial Edition serves businesses seeking a complete AI contact center, with product delivery, deployment assistance, and technical support.
 
-**Core Call Chains**:
+Visit the website, try the live demo, or contact us to discuss purchasing the commercial edition and your business needs.
 
-- **Voice Calls**: SIP Phone → Asterisk PBX (SIP Protocol) → AGI triggers IVR flow → smart-aster executes node chain
-- **API Requests**: Web Frontend → Nginx → Gateway (Routing / Auth) → Business Services
-- **IVR Node Execution**: ASR/TTS Nodes → WebSocket → Voice Services (Qwen DashScope / Alibaba Cloud NLS / China Telecom)
-- **Agent Conversation**: Agent Node → smart-maxkb → MaxKB Server (HTTP multi-turn dialogue)
-
-### Module Overview
-
-| Module | Description |
-| --- | --- |
-| `smart-aster` | **Core Call Module** — Integrates Asterisk AMI/AGI, implementing call control, IVR flow engine, ASR/TTS integration, AI intent recognition, and other core communication capabilities |
-| `smart-maxkb` | **AI Agent Module** — Agent platform adaptation layer with built-in MaxKB integration, managing agent application lists, API Key authentication, and multi-turn dialogue session management. Provides knowledge Q&A capabilities for IVR flows. Modular design allows extension to other AI Agent platforms |
-| `smart-gateway` | **API Gateway** — Built on Spring Cloud Gateway, providing unified routing, OAuth2 authentication, CORS handling, access logging, and dynamic routing |
-| `smart-auth` | **Authentication Center** — Unified identity authentication and authorization service supporting OAuth2 multi-client access |
-| `smart-boot` | **Standalone Launcher** — Aggregates all modules for standalone mode, enabling one-click full system startup without microservice infrastructure |
-| `smart-api` | **Inter-Service API** — Feign client interface definitions between microservices (including smart-system-api, smart-user-api, smart-resource-api, smart-maxkb-api) |
-| `smart-common` | **Common Module** — Shared constants, enums, validation annotations, and utility classes |
-| `smart-upms` | **User & Permission Management** — Contains smart-system (system management, dictionaries, organizations, roles, menus, tenants), smart-user (users, positions), smart-resource (files, OSS, SMS) |
-| `smart-ops` | **Operations & Monitoring** — Contains smart-log (operation logs, monitoring dashboard), smart-doc (Knife4j API documentation aggregation), smart-admin (Spring Boot Admin service monitoring) |
-
-### Dual-Mode Operation
-
-- **Microservice Mode**: Each module is independently deployed as a Spring Cloud microservice, using Nacos for service registration and configuration management, with Gateway providing unified routing — ideal for large-scale production deployments
-- **Standalone Mode**: Simply run the `smart-boot` module to start the complete system without Nacos / Gateway middleware dependencies — ideal for small-to-medium scale rapid deployment and development debugging
-
-## 🛠️ Tech Stack
-
-### Backend Tech Stack
-
-| Technology | Version | Description |
-| --- | --- | --- |
-| Java | 17 | Runtime environment |
-| Spring Boot | 3.5.x | Application framework |
-| Spring Cloud | 2025.x | Microservice governance |
-| Spring Cloud Alibaba | - | Nacos / Sentinel / Seata |
-| Spring AI | - | LLM integration framework (DashScope / DeepSeek) |
-| MyBatis-Flex | 1.11.5 | ORM persistence framework |
-| Asterisk + PJSIP | - | Open-source PBX communication engine |
-| Asterisk-Java | - | Asterisk AMI / AGI Java SDK |
-| Alibaba NLS SDK | 2.2.x | Alibaba Cloud intelligent speech (ASR / TTS) |
-| DashScope SDK | - | Qwen voice models (Qwen3-ASR / CosyVoice / Qwen-TTS) |
-| Spring Cloud Gateway | - | API gateway |
-| OpenFeign + OkHttp | - | Inter-service communication |
-| Knife4j / SpringDoc | - | API documentation |
-| Redisson | - | Distributed locks / caching / messaging |
-| Druid | - | Database connection pool & SQL monitoring |
-| Retrofit | - | MaxKB HTTP client |
-| Groovy / Nashorn | 3.0 / 15.6 | Dynamic scripting engines |
-| Undertow | - | High-performance web container |
-| Docker / Docker Compose | - | Containerized deployment |
-| SkyWalking | 10.4 | Distributed tracing |
-
-### AI & Communication Capabilities
-
-| Capability | Supported | Description |
-| --- | --- | --- |
-| Large Language Models | Qwen / DeepSeek | Unified abstraction via Spring AI for seamless model switching |
-| ASR Speech Recognition | Alibaba Cloud NLS / Qwen DashScope / China Telecom ASR | Real-time streaming speech-to-text with multi-model support and custom integration |
-| TTS Speech Synthesis | Alibaba Cloud NLS / Qwen DashScope / China Telecom TTS | Text-to-speech with multi-model, multi-voice, and parameter configuration support |
-| Sentiment Analysis | Alibaba Cloud NLP | Real-time sentiment detection (positive / negative / neutral) |
-| Knowledge Base Q&A | MaxKB (built-in) / extensible | Enterprise knowledge base agent multi-turn dialogue, extensible to Dify, Coze, FastGPT, and other platforms |
-
-> 💡 **Extensibility**: The system manages voice engines through the `VoiceModelEnum` enumeration, with both ASR and TTS implemented via interface abstractions. Three engines are currently built in — Alibaba Cloud, Qwen (DashScope), and China Telecom — while also supporting custom integration with third-party ASR/TTS engines (such as iFlytek, Baidu Speech, Tencent Cloud, etc.) by simply implementing the corresponding interfaces for seamless replacement.
-
-## 🖥️ Screenshots
-
-> The following screenshots are from the complete product demo environment. The agent management, call records, and outbound task interfaces shown are part of the extensible capabilities that developers can implement through secondary development based on this project.
-
-### Dialpad
-![Dialpad](docs/images/dialpad.png)
-
-### IVR Flow Editor
-![IVR Flow Editor](docs/images/ivr-flow-editor.png)
-
-### Call Records
-![Call Records](docs/images/call-records.png)
-
-### Agent Management
-![Agent Management](docs/images/agent-management.png)
-
-### Outbound Tasks
-![Outbound Tasks](docs/images/outbound-task.png)
-
-## 🚀 Quick Start
-
-### Prerequisites
-
-| Component | Version Requirement |
-| --- | --- |
-| JDK | 17+ |
-| MySQL | 8.0+ |
-| Redis | 6.0+ |
-| Asterisk | 22 (PJSIP) |
-| Nacos | 3.x (required for microservice mode) |
-| MaxKB | v2.6.1 (optional, required for AI knowledge base Q&A) |
-
-### Database Initialization
-
-1. Create databases:
-
-```sql
-CREATE DATABASE smartaster DEFAULT CHARACTER SET utf8mb4 COLLATE utf8mb4_general_ci;
-CREATE DATABASE smartaster_asterisk DEFAULT CHARACTER SET utf8mb4 COLLATE utf8mb4_general_ci;
-```
-
-2. Import SQL scripts:
-
-```
-sql/mysql_create_core.sql     -- Core table structures
-sql/mysql_smartaster.sql      -- Business data
-sql/mysql_asterisk.sql        -- Asterisk configuration tables
-```
-
-### Backend Startup
-
-#### Standalone Mode (Recommended for Development)
-
-```bash
-# 1. Clone the repository
-git clone <repository-url>
-cd SmartAster
-
-# 2. Update configuration
-# Edit smart-boot/src/main/resources/application.yml
-# Modify MySQL, Redis, and other connection settings
-
-# 3. Build the project
-mvn clean package -DskipTests
-
-# 4. Start BootStartApplication
-java -jar smart-boot/target/smart-boot-exec.jar
-```
-
-> Standalone mode requires no Nacos / Gateway — simply access `http://localhost:9999` directly
-
-#### Microservice Mode
-
-```bash
-# 1. Start infrastructure
-cd script/app
-docker-compose up -d nacos
-
-# 2. Configure Nacos
-# Import configuration files from docs/config/nacos/ into Nacos
-
-# 3. Start microservices in order
-java -jar smart-gateway/target/smart-gateway.jar
-java -jar smart-auth/target/smart-auth.jar
-java -jar smart-aster/target/smart-aster.jar
-java -jar smart-upms/smart-system/target/smart-system.jar
-java -jar smart-upms/smart-user/target/smart-user.jar
-java -jar smart-upms/smart-resource/target/smart-resource.jar
-java -jar smart-ops/smart-log/target/smart-log.jar
-java -jar smart-maxkb/target/smart-maxkb.jar
-```
-
-### Asterisk Deployment
-
-```bash
-# Build the image using the project-provided Dockerfile for one-click Asterisk deployment
-cd script/asterisk/image
-docker build -t smart/asterisk:22 .
-
-cd script/asterisk
-docker-compose up -d
-```
-
-> For Asterisk configuration, refer to the config files under `script/asterisk/image/conf/`
-
-### Docker Compose One-Click Deployment
-
-
-```bash
-mvn clean compile jib:dockerBuild
-cd script/boot
-docker-compose up -d
-```
-
-## 📁 Project Structure
-
-```
-SmartCall
-├── smart-aster              # Core call module (IVR engine / ASR / TTS / AI intent)
-├── smart-maxkb              # MaxKB agent integration module
-├── smart-gateway            # API gateway (routing / auth / rate limiting / logging)
-├── smart-auth               # Unified authentication center
-├── smart-boot               # Standalone mode launcher
-├── smart-api                # Inter-service Feign APIs
-│   ├── smart-system-api
-│   ├── smart-user-api
-│   ├── smart-resource-api
-│   └── smart-maxkb-api
-├── smart-common             # Common module (constants / enums / validation annotations)
-├── smart-upms               # User & permission management
-│   ├── smart-system         #   System management (dictionaries / orgs / roles / menus / tenants)
-│   ├── smart-user           #   User management (users / positions / role assignments)
-│   └── smart-resource       #   Resource management (files / OSS / SMS)
-├── smart-ops                # Operations & monitoring
-│   ├── smart-log            #   Logging & monitoring
-│   ├── smart-doc            #   Knife4j API documentation aggregation
-│   └── smart-admin          #   Spring Boot Admin
-├── script                   # Deployment scripts
-│   ├── app                  #   Docker Compose orchestration
-│   ├── asterisk             #   Asterisk image & configuration
-│   ├── docker               #   Nacos / Nginx / SkyWalking / ELK configuration
-│   └── elk                  #   ELK logging stack
-├── sql                      # Database scripts
-└── docs                     # Documentation & configuration templates
-```
-
-## 🔌 Extension & Integration
-
-### Custom ASR / TTS Engines
-
-The system manages voice engines through the `VoiceModelEnum` enumeration, allowing per-node ASR/TTS engine selection within IVR flows.
-
-#### Built-in Engines
-
-| Engine | ASR Implementation | TTS Implementation | Description |
-| --- | --- | --- | --- |
-| Alibaba Cloud | `AliAsrClient` | `AliTtsClient` | Alibaba Cloud NLS intelligent speech, WebSocket streaming |
-| Qwen (DashScope) | `DashScopeAsrClient` | `DashScopeTtsClient` | Qwen voice large models with multi-model auto-routing |
-| China Telecom | `DianxinAsrClient` | `DianxinTtsClient` | China Telecom AI speech, WebSocket streaming |
-
-#### Qwen (DashScope) Details
-
-The Qwen engine adopts a **proxy + model routing** architecture, automatically selecting the underlying implementation based on the configured model name:
-
-**ASR Speech Recognition** (`DashScopeAsrClient` auto-routing):
-- `DashScopeQwenAsrClient` — Qwen3-ASR series (`qwen3-asr-flash-realtime`), based on `OmniRealtimeConversation` API
-- `DashScopeFunAsrClient` — Fun-ASR / Paraformer series (`fun-asr-realtime`, `paraformer-realtime-8k-v2`), based on `Recognition` API
-
-**TTS Speech Synthesis** (`DashScopeTtsClient` auto-routing):
-- `DashScopeQwenTtsClient` — Qwen3-TTS series (`qwen3-tts-flash-realtime`, `qwen3-tts-instruct-flash-realtime`)
-- `DashScopeCosyVoiceTtsClient` — CosyVoice series (`cosyvoice-v3-flash`, `cosyvoice-v3-plus`, etc.)
-
-```yaml
-ivr:
-  dashscope:
-    api-key: ${IVR_DASHSCOPE_API_KEY:}          # DashScope API Key
-    # Custom WebSocket URL (configure for on-premise private deployment; leave empty to use Alibaba Cloud official endpoint)
-    # websocket-url: wss://your-private-dashscope-server/api-ws/v1/realtime
-    asr-option:
-      model: qwen3-asr-flash-realtime            # ASR model
-      sample-rate: 8000                           # Sample rate (8000 recommended for telephony)
-      language: zh                                # Recognition language
-    tts-option:
-      model: qwen3-tts-flash-realtime            # TTS model
-      sample-rate: 8000                           # Sample rate
-      volume: 50                                  # Volume [0, 100]
-      speech-rate: 1.0                            # Speech rate [0.5, 2.0]
-```
-
-> 💡 Each node in an IVR flow can independently configure ASR/TTS engine parameters (model, voice, sample rate, etc.). Dynamic configurations passed from the UI automatically override default values from the configuration file, enabling flexible multi-engine mixing.
-
-### Custom AI Large Language Models
-
-Based on Spring AI's unified abstraction, switch between different LLM providers through configuration:
-
-```yaml
-jpower:
-  ai:
-    primary: dashscope    # Options: dashscope / deepseek / other models (requires importing the corresponding JAR)
-spring:
-  ai:
-    dashscope:
-      api-key: your-api-key
-      chat:
-        options:
-          model: qwen3.5-plus
-    deepseek:
-      api-key: your-api-key
-      chat:
-        options:
-          model: deepseek-r1
-```
-
-### AI Agent Platform Integration
-
-The system includes a built-in MaxKB knowledge base platform integration, interacting with agent services through the `AgentChatClient` Feign interface. It supports agent selection, automatic API Key management, and conversation context maintenance by caller ID. The "Agent Conversation" node in IVR flows invokes agent services through the `NodeGranter` plugin mechanism — developers can extend this same mechanism to integrate with other AI Agent platforms:
-
-```yaml
-maxkb:
-  username: admin
-  password: your-password
-  baseUrl: http://your-maxkb-host:8081/
-  externalBaseUrl: http://your-maxkb-host:8081/   # External access URL
-```
-
-### On-Premise Deployment
-
-The system **fully supports on-premise (private) environment deployment** — all external dependencies can be configured to point to internal network addresses:
-
-- **Voice Engines**: Qwen DashScope supports custom `websocket-url`, allowing ASR/TTS WebSocket connections to point to privately deployed on-premise voice services without public internet access
-- **AI Large Language Models**: DeepSeek / Qwen and other models are configured via `base-url`, supporting on-premise LLM inference services (such as vLLM, Ollama, etc.)
-- **Agent Platforms**: MaxKB's `baseUrl` configuration directly supports internal network addresses
-- **Infrastructure**: MySQL, Redis, Nacos, Asterisk, and all other components inject connection information via environment variables, adapting to any on-premise environment
-- **Containerized Deployment**: Complete Docker Compose orchestration files are provided for one-click deployment of all services
-
-## 📄 License
-
-SmartCall open-source software is licensed under the [Apache 2.0 License](https://www.apache.org/licenses/LICENSE-2.0.html), permitting commercial use, but attribution and copyright information must be retained.
-
-## 🌱 Contributing
-
-SmartCall's growth depends on every contribution from the community. Whether it's submitting a bug fix, sharing a feature idea, improving documentation, or proposing an optimization — every effort meaningfully advances the project.
-
-- 🐛 **Report Issues**: Encountered a problem? Feel free to report it via [Issues](../../issues) — please include reproduction steps and environment details when possible
-- 💡 **Feature Suggestions**: Have a great idea or improvement? Start a discussion via Issues and let's evaluate feasibility together
-- 🔧 **Submit Code**: Fork the project → Create a branch → Submit a Pull Request — please ensure your code style is consistent with existing conventions
-- 📖 **Improve Documentation**: Clear and comprehensive documentation is essential for every new user — contributions and corrections are welcome
-
-We look forward to making SmartCall better, together.
-
-## 📖 Technical Article Recommendations
-> More source code analysis and extension practices, please refer to [SmartCall Technical Blog](https://blog.csdn.net/ding1254646), continuously updated source code analysis and extension实战.
-
-## 🤝 Contact Us
-
-- **Website**: [https://qidiangk.com](https://qidiangk.com)
-- **Email**: ding931226@yeah.net
-- **Enterprise Services**: For a ready-to-use complete call center solution and technical support, please visit our website for more information
+**[Explore SmartCall](https://qidiangk.com/) · [Try the live demo](https://smartcall.qidiangk.com) · [Sales inquiries](mailto:ding931226@yeah.net)**
 
 ---
 
 <p align="center">
-  <strong>SmartCall — Empowering Every Call with AI</strong>
+  <strong>SmartCall — Empowering every call with AI</strong>
 </p>

@@ -1,0 +1,165 @@
+services:
+  redis:
+    image: redis:7-alpine
+    container_name: redis
+    restart: unless-stopped
+    extra_hosts:
+      - "host.docker.internal:host-gateway"
+    ports:
+      - "6379:6379"
+    volumes:
+      - ./data/redis:/data
+    environment:
+      # 值取自同目录 .env，Redis 和访问它的服务使用同一密码。
+      REDIS_PASSWORD: ${REDIS_PASSWORD:?REDIS_PASSWORD is required - copy .env.example to .env}
+    command: ["sh", "-c", "exec redis-server --save 60 1 --loglevel warning --requirepass \"$$REDIS_PASSWORD\""]
+    healthcheck:
+      test: ["CMD-SHELL", "redis-cli --no-auth-warning -a \"$$REDIS_PASSWORD\" ping | grep -q PONG"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+      start_period: 10s
+    networks:
+      - smart_net
+
+  asterisk:
+    image: andrius/asterisk:22.11.0_debian-trixie
+    container_name: "asterisk"
+    extra_hosts:
+      - "host.docker.internal:host-gateway"
+    volumes:
+      - ./config/asterisk/pjsip.conf:/etc/asterisk/pjsip.conf
+      - ./config/asterisk/extensions.conf:/etc/asterisk/extensions.conf
+      - ./config/asterisk/rtp.conf:/etc/asterisk/rtp.conf
+      - ./config/asterisk/manager.conf:/etc/asterisk/manager.conf
+    # bridge 模式下仅发布外部 SIP 对端使用的信令和媒体端口。
+    ports:
+      - "5060:5060/udp"
+      - "10000-10300:10000-10300/udp"
+      - "5038:5038"
+    networks:
+      smart_net:
+        ipv4_address: 172.20.0.80
+
+  livekit:
+    image: livekit/livekit-server:v1.13.5
+    container_name: livekit
+    extra_hosts:
+      - "host.docker.internal:host-gateway"
+    environment:
+      LIVEKIT_CONFIG: |
+        port: 7880
+        rtc:
+          tcp_port: 7881
+          udp_port: 7882
+          use_external_ip: false
+          node_ip: 172.20.0.90
+        redis:
+          address: redis:6379
+          password: '${REDIS_PASSWORD:?REDIS_PASSWORD is required in .env}'
+          db: 2
+        keys:
+          '${LIVEKIT_API_KEY:?LIVEKIT_API_KEY is required in .env}': '${LIVEKIT_API_SECRET:?LIVEKIT_API_SECRET is required in .env}'
+        logging:
+          level: info
+    depends_on:
+      redis:
+        condition: service_healthy
+    # 当前媒体地址是 Docker 内网 IP。外部 WebRTC 接入时需另配可达的 ICE 地址。
+    ports:
+     - "7880:7880"
+     - "7881:7881"
+     - "7882:7882/udp"
+    healthcheck:
+      test: [ "CMD-SHELL", "wget -q -O /dev/null http://127.0.0.1:7880/" ]
+      interval: 10s
+      timeout: 5s
+      retries: 12
+      start_period: 15s
+    restart: unless-stopped
+    networks:
+      smart_net:
+        ipv4_address: 172.20.0.90
+
+  livekit-sip:
+    image: livekit/sip:v1.9.0
+    container_name: livekit-sip
+    extra_hosts:
+      - "host.docker.internal:host-gateway"
+    environment:
+      SIP_CONFIG_BODY: |
+        api_key: '${LIVEKIT_API_KEY:?LIVEKIT_API_KEY is required in .env}'
+        api_secret: '${LIVEKIT_API_SECRET:?LIVEKIT_API_SECRET is required in .env}'
+        ws_url: ws://livekit:7880
+        redis:
+          address: redis:6379
+          password: '${REDIS_PASSWORD:?REDIS_PASSWORD is required in .env}'
+          db: 2
+        sip_port: 5070
+        rtp_port: 20001-20200
+        use_external_ip: false
+        logging:
+          level: info
+    # Asterisk 通过 smart_net 接入，无需将 LiveKit SIP 发布到宿主机。
+    ports:
+     - "5070:5070"
+     - "5070:5070/udp"
+     - "20001-20200:20001-20200/udp"
+    depends_on:
+      redis:
+        condition: service_healthy
+      livekit:
+        condition: service_healthy
+    restart: unless-stopped
+    networks:
+      - smart_net
+
+  smart-agent:
+    image: smart/smart-agent:2.0.0
+    container_name: smart-agent
+    env_file:
+      - .env
+    extra_hosts:
+      - "host.docker.internal:host-gateway"
+    volumes:
+      - ./logs/agent/:/app_root/logs/
+    depends_on:
+      - livekit
+      - livekit-sip
+      - smart-call
+    restart: unless-stopped
+    command: [ "python", "-m", "apps.agent", "start" ]
+    networks:
+      smart_net:
+        ipv4_address: 172.20.0.93
+
+  smart-call:
+    image: smart/smart-demo:2.0.0
+    container_name: smart-call
+    restart: unless-stopped
+    env_file:
+      - .env
+    depends_on:
+      redis:
+        condition: service_healthy
+      livekit:
+        condition: service_healthy
+      asterisk:
+        condition: service_started
+    extra_hosts:
+      - "host.docker.internal:host-gateway"
+    volumes:
+      - ./logs/aicc/:/smart/boot/logs/
+    ports:
+      - "9999:9999"
+      - "4573:4573"
+      - "8091:8091"
+    networks:
+      - smart_net
+
+networks:
+  smart_net:
+    driver: bridge
+    ipam:
+      config:
+        - subnet: 172.20.0.0/24
