@@ -14,6 +14,10 @@ file/
 out
 .DS_Store
 
+script/data/
+script/file/
+script/logs/
+
 ### STS ###
 .apt_generated
 .classpath
