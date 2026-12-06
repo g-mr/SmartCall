@@ -130,6 +130,7 @@ class AliyunRecognizeStream(stt.RecognizeStream):
         # 传 sample_rate 让基类自动把房间音频重采样到 ASR 需要的采样率
         super().__init__(stt=stt_, conn_options=conn_options, sample_rate=stt_._sample_rate)
         self._nls = stt_
+        self._samples_sent = 0
 
     async def _run(self) -> None:
         t0 = time.perf_counter()
@@ -139,11 +140,12 @@ class AliyunRecognizeStream(stt.RecognizeStream):
         logger.info("【ASR】取得连接（预热命中=%s，耗时 %.0fms）", "是" if reused else "否", acquire_ms)
 
         task_id = _msg_id()
+        offset_ms = self._samples_sent * 1000 / self._nls._sample_rate
         try:
             await self._start_transcription(ws, task_id)
             send_task = asyncio.create_task(self._send_audio(ws, task_id))
             try:
-                await self._recv_events(ws)
+                await self._recv_events(ws, task_id, offset_ms)
             finally:
                 send_task.cancel()
                 try:
@@ -199,6 +201,7 @@ class AliyunRecognizeStream(stt.RecognizeStream):
             if isinstance(frame, self._FlushSentinel):
                 continue  # NLS 无逐段 flush 概念，靠服务端静音断句
             await ws.send(frame.data.tobytes())
+            self._samples_sent += frame.samples_per_channel
         # 音频输入结束（挂断）：通知服务端收尾
         stop_cmd = {
             "header": {
@@ -211,9 +214,10 @@ class AliyunRecognizeStream(stt.RecognizeStream):
         }
         await ws.send(json.dumps(stop_cmd))
 
-    async def _recv_events(self, ws: ClientConnection) -> None:
+    async def _recv_events(self, ws: ClientConnection, task_id: str, offset_ms: float) -> None:
         """接收识别事件并转成 LiveKit SpeechEvent。"""
         language = self._nls._language
+        sentence_start = None
         async for raw in ws:
             if isinstance(raw, bytes):
                 continue
@@ -223,8 +227,12 @@ class AliyunRecognizeStream(stt.RecognizeStream):
             name = header.get("name")
 
             if name == "SentenceBegin":
+                sentence_start = payload.get("time")
                 self._event_ch.send_nowait(
-                    stt.SpeechEvent(type=stt.SpeechEventType.START_OF_SPEECH)
+                    stt.SpeechEvent(type=stt.SpeechEventType.START_OF_SPEECH, request_id=task_id,
+                                    alternatives=[stt.SpeechData(language=language, text="",
+                                        metadata={"audio_start_ms": sentence_start, "task_id": task_id,
+                                                  "sentence_id": payload.get("index"), "stream_offset_ms": offset_ms})])
                 )
             elif name == "TranscriptionResultChanged":
                 text = payload.get("result", "")
@@ -232,8 +240,13 @@ class AliyunRecognizeStream(stt.RecognizeStream):
                     self._event_ch.send_nowait(
                         stt.SpeechEvent(
                             type=stt.SpeechEventType.INTERIM_TRANSCRIPT,
-                            request_id=header.get("task_id", ""),
-                            alternatives=[stt.SpeechData(language=language, text=text)],
+                            request_id=task_id,
+                            alternatives=[stt.SpeechData(
+                                language=language, text=text,
+                                metadata={"audio_start_ms": payload.get("begin_time", sentence_start),
+                                          "audio_end_ms": payload.get("time"), "task_id": task_id,
+                                          "sentence_id": payload.get("index"), "stream_offset_ms": offset_ms},
+                            )],
                         )
                     )
             elif name == "SentenceEnd":
@@ -242,12 +255,15 @@ class AliyunRecognizeStream(stt.RecognizeStream):
                     self._event_ch.send_nowait(
                         stt.SpeechEvent(
                             type=stt.SpeechEventType.FINAL_TRANSCRIPT,
-                            request_id=header.get("task_id", ""),
+                            request_id=task_id,
                             alternatives=[
                                 stt.SpeechData(
                                     language=language,
                                     text=text,
                                     confidence=float(payload.get("confidence", 0.0)),
+                                    metadata={"audio_start_ms": payload.get("begin_time", sentence_start),
+                                              "audio_end_ms": payload.get("time"), "task_id": task_id,
+                                              "sentence_id": payload.get("index"), "stream_offset_ms": offset_ms},
                                 )
                             ],
                         )

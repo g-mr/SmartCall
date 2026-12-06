@@ -5,7 +5,7 @@
     <modelVersion>4.0.0</modelVersion>
     <groupId>com.qidiangk.smart</groupId>
     <artifactId>smart-voice</artifactId>
-    <version>2.0.0</version>
+    <version>2.1.0</version>
     <name>Smart Voice</name>
     <packaging>pom</packaging>
     <description>可复用的语音会话框架：电话接入、媒体处理与实时智能体编排</description>

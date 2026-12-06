@@ -20,6 +20,10 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
+import java.util.UUID;
+import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.ExecutionException;
+import java.util.concurrent.TimeoutException;
 import java.util.Queue;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.ConcurrentLinkedQueue;
@@ -37,10 +41,8 @@ import java.util.concurrent.atomic.AtomicReference;
  * （供 {@link CustomizeWsBinder} 回调已裁决的控制事件），把 WS／中继／令牌细节挡在 binder 之外，只关注会话 FSM。
  * <p>
  * <b>启动就绪（{@link #connect()}，AGI 线程同步，§6.2 step1-4）</b>：owner 注册（订阅上行，先于派发）→ CreateRoom →
- * CreateDispatch（metadata 仅携 sessionId＋短时 bootstrap）→ 等 {@code session.prepared}（Python 收 hello 预热连房，
- * 不等未拨入的 SIP participant）→ {@link CustomizeRoomDialer#bindRoom} 公布房间名后即返回。<b>不在 {@code connect()} 内阻塞 Dial</b>：
- * jar {@code openModel} 在 {@code connect()} 返回后才 {@code activate()} 控制线程，若在此阻塞整通 Dial，media_ready／turn-gating
- * 将永远滞留缓冲 → 死锁。故阻塞 {@code Dial(PJSIP/{room}@{trunk},g)} 落在媒体策略 {@code CustomizeRemoteMedia.awaitSignal}
+ * CreateDispatch（metadata 仅携 sessionId＋短时 bootstrap）→ 等 {@code session.prepared}（Python 预热连房并启动 AudioSocket 监听）。
+ * {@code connect()} 返回后 {@code openModel} 启动控制线程。阻塞的 {@code EXEC AudioSocket} 由 {@code CustomizeRemoteMedia.awaitSignal} 执行
  * （AGI 主循环），{@code session.media_ready} 到达前系统播报经 {@link #sendSpeak} 缓冲、到达后统一冲刷（§6.2 step5-7 顺序）。
  * 启动总期限默认 30s，任一步失败按已取得资源逆序清理（L389）。
  * <p>
@@ -82,7 +84,7 @@ public class CustomizeRealtimeSession implements RealtimeModelSession, WsInbound
     private static final long STARTUP_TIMEOUT_MS = 30_000L;
     /** 重连令牌 TTL（§6.3 L402）：覆盖本通且不超过 Asterisk 绝对时长上限，默认 7200s。 */
     private static final long RECONNECT_TTL_SECONDS = 7200L;
-    /** 房间名前缀（随机 SIP 安全标识，与 sessionId 分开，§6.1 L375）。 */
+    /** 房间名使用独立于 sessionId 的随机标识。 */
     private static final String ROOM_PREFIX = "scr-";
     /**
      * 控制 WS 断连后的有界重连看门狗期限（ms）：略大于 Python 重连总窗口 30s（§6.3 L403），
@@ -129,8 +131,7 @@ public class CustomizeRealtimeSession implements RealtimeModelSession, WsInbound
     private volatile String startupFailure;
 
     /**
-     * 系统播报门控（§6.2 step5→7）：SIP 桥接需 1-3s，greeting 常早于 media_ready 抵达，
-     * 故 media_ready 前系统播报入 {@link #pendingSpeaks} 缓冲、到达后统一冲刷，避免对尚未桥进房间的 caller 空播。
+     * 系统播报在 media_ready 前写入 {@link #pendingSpeaks} 缓冲，收到本代媒体就绪后统一放行。
      * {@code speakGate} 串行化「缓冲判定＋入队」与「置位＋冲刷」，杜绝 check-then-act 竞态漏播
      * （jar 控制线程发 greeting 与 WS 中继线程回调 media_ready 并发）。
      */
@@ -165,9 +166,10 @@ public class CustomizeRealtimeSession implements RealtimeModelSession, WsInbound
     private volatile String roomSid;
     private volatile String dispatchId;
     private volatile String agentIdentity;
-    private volatile String participantIdentity;
-    private volatile String inputTrackSid;
-    private volatile String outputTrackSid;
+    private volatile String audioSocketUuid;
+    private final CompletableFuture<Boolean> mediaReadySignal = new CompletableFuture<>();
+    private final CompletableFuture<Boolean> transferReady = new CompletableFuture<>();
+    private volatile String suspendCommandId;
 
     /** 已准入的在途响应目标，供 {@link #cancelResponse} 精确取消。 */
     private final AtomicReference<String> activeResponseId = new AtomicReference<>();
@@ -255,7 +257,7 @@ public class CustomizeRealtimeSession implements RealtimeModelSession, WsInbound
         dialer.bindSession(sessionId);
         // step2：owner 注册本地会话＋订阅 rt:{sessionId}:up（订阅先于发布，须在 createDispatch 前，§5.2 L335）
         binder.registerOwner(sessionId, this);
-        // step3：CreateRoom（随机 SIP 安全房间名，与 sessionId 分开）；仅创建成功后记录标识
+        // CreateRoom 成功后记录独立的房间标识。
         String name = ROOM_PREFIX + IdUtil.fastSimpleUUID();
         LiveKitClient.Room room = livekit.createRoom(name, null);
         roomName = name;
@@ -264,11 +266,9 @@ public class CustomizeRealtimeSession implements RealtimeModelSession, WsInbound
         // step3：CreateDispatch（metadata 仅携 sessionId＋短时 bootstrap，见 createDispatchFor）
         dispatchId = createDispatchFor(roomName);
         dialer.attachRoom(roomSid, dispatchId, null);
-        // step4：等 Python 经 holder 绑定→hello→prepared（不等未拨入的 SIP participant，§6.2 L387）
+        // 等 Python 完成控制握手并开放本代 AudioSocket 监听。
         awaitStartup(preparedLatch, "session.prepared");
-        // step5：公布房间名（非阻塞）。真正的阻塞 Dial(PJSIP/{roomName}@{trunk},g) 由媒体策略
-        // CustomizeRemoteMedia.awaitSignal 在 AGI 主循环执行——connect() 返回后 jar 才 activate() 控制线程；
-        // 若在此阻塞整通 Dial，media_ready／turn-gating 将永远滞留缓冲 → 死锁（见类 javadoc）。
+        // 公布房间名。控制线程激活后，AGI 主循环执行阻塞的 AudioSocket 媒体应用。
         dialer.bindRoom(roomName);
         log.info("[Customize] 会话就绪(prepared，待媒体策略桥接): session={} room={} roomSid={} dispatch={} agent={}",
                 sessionId, roomName, roomSid, dispatchId, agentIdentity);
@@ -311,14 +311,14 @@ public class CustomizeRealtimeSession implements RealtimeModelSession, WsInbound
      * 复用：原房间与 agent 均健康，无需重派/重建。恢复房间标识→公布房间名→下发 {@code cmd.resume}（agent 已 prepared，不再等）。
      * <p>
      * <b>不重启 Python 故本分支不收 {@code session.prepared}</b>（{@link #awaitStartup} 只用于重派/重建），
-     * 新 SIP 腿的身份与播报放行均依赖 Python 收到 {@code cmd.resume} 后重绑 RoomIO 并<b>重报</b>
-     * {@code session.media_ready}（smart-voice-agent {@code bind_sip_media}，§7.1 L455／§6.2 L384「本代 SIP participant」）：
+     * Python 处理 {@code cmd.resume} 后认领新 AudioSocket 连接并重报 {@code session.media_ready}。
      * {@link #handleMediaReady} 到达前 {@link #mediaReady} 为 false，§7.3 step5 的承接话术按设计缓冲在
      * {@link #pendingSpeaks}（§4 L197：首句必须 media_ready，不做超时强行播报）。
      */
     private void reuseRoom(CustomizeRoomDialer.RoomContext ctx) {
         roomName = ctx.roomName();
         roomSid = ctx.roomSid();
+        audioSocketUuid = ctx.audioSocketUuid();
         dispatchId = ctx.dispatchId();
         agentIdentity = ctx.agentIdentity();
         dialer.bindRoom(roomName);
@@ -438,7 +438,7 @@ public class CustomizeRealtimeSession implements RealtimeModelSession, WsInbound
         }
     }
 
-    /** 音频不经 JVM（电话↔Asterisk↔livekit-sip↔LiveKit↔smart-voice-agent，§6.1 L365）；上行 PCM 由 Python 直采，Java 不转发。 */
+    /** 用户音频由 Python 通过 AudioSocket 直接接收。 */
     @Override
     public void appendAudio(byte[] pcm) {
         // no-op
@@ -613,12 +613,8 @@ public class CustomizeRealtimeSession implements RealtimeModelSession, WsInbound
             return;
         }
         cancelReconnectWatchdog();
+        mediaReadySignal.complete(false);
         if (dialer.isTransferring()) {
-            // 转人工暂停（jar doTransfer 先 pipeline.suspend()→dialer.suspendForTransfer 置转接态，后 closeModel()→本方法）：
-            // 保留房间/派发/owner 注册供回切复用，只通知 Python 暂停；send() 不校验 closed 且 owner 未注销，故暂停帧仍可下发。
-            // 注：removeParticipant(SIP peer) 已由 suspend() 先行、cmd.suspend 随后抵达，与 §7.2 step3→4 顺序相反但 benign
-            // （peer leg 已拆、caller 音频无处达），Python 收到 suspend 后暂停 agent 管线。
-            sendSuspend();
             log.info("[Customize] 转人工暂停，保留房间待回切复用: session={} room={} dispatch={}", sessionId, roomName, dispatchId);
             return;
         }
@@ -840,11 +836,25 @@ public class CustomizeRealtimeSession implements RealtimeModelSession, WsInbound
     }
 
     private void handlePrepared(ControlMessages.Prepared p) {
-        agentIdentity = p.getAgentIdentity();
-        if (Fc.isNotBlank(p.getRoomSid())) {
-            roomSid = p.getRoomSid();
+        if (closed.get() || p.getGeneration() != generation || !snapshotId.equals(p.getSnapshotId())
+                || !Objects.equals(roomSid, p.getRoomSid()) || Fc.isBlank(p.getAgentIdentity())
+                || Fc.isBlank(p.getAudioSocketUuid()) || p.getAudioSocketPort() < 1 || p.getAudioSocketPort() > 65535) {
+            log.warn("[Customize] 忽略不匹配的 prepared: session={} generation={}", sessionId, p.getGeneration());
+            return;
         }
-        // 推 agent 身份/roomSid 给拨号器：恢复期健康探测（probeAgent）与转人工只拆 SIP peer leg 的依据（§7.1/§7.2）
+        String host = p.getAudioSocketHost();
+        if (host == null || !host.matches("[A-Za-z0-9][A-Za-z0-9.-]{0,252}") || "0.0.0.0".equals(host)) {
+            log.warn("[Customize] 忽略无效的 AudioSocket 主机地址: session={}, generation={}", sessionId, generation);
+            return;
+        }
+        try {
+            audioSocketUuid = UUID.fromString(p.getAudioSocketUuid()).toString();
+        } catch (IllegalArgumentException e) {
+            log.warn("[Customize] 忽略非法 AudioSocket UUID: session={}", sessionId);
+            return;
+        }
+        dialer.attachMedia(audioSocketUuid, host, p.getAudioSocketPort());
+        agentIdentity = p.getAgentIdentity();
         dialer.attachRoom(roomSid, dispatchId, agentIdentity);
         // 快照生效：回告编排层实际输出采样率（与 DashScope session.updated 同语义）
         listener.onSessionConfigured(outputSampleRate);
@@ -854,22 +864,11 @@ public class CustomizeRealtimeSession implements RealtimeModelSession, WsInbound
 
     private void handleMediaReady(ControlMessages.MediaReady m) {
         if (closed.get() || m.getGeneration() != generation || !snapshotId.equals(m.getSnapshotId())
-                || !Objects.equals(roomSid, m.getRoomSid()) || Objects.equals(agentIdentity, m.getParticipantIdentity())
-                || Objects.equals(m.getInputTrackSid(), m.getOutputTrackSid())) {
-            log.warn("[Customize] 忽略不匹配的媒体就绪: session={} generation={} participant={}",
-                    sessionId, m.getGeneration(), m.getParticipantIdentity());
+                || !Objects.equals(roomSid, m.getRoomSid()) || !Objects.equals(audioSocketUuid, m.getAudioSocketUuid())
+                || audioSocketUuid == null) {
+            log.warn("[Customize] 忽略不匹配的媒体就绪: session={} generation={}", sessionId, m.getGeneration());
             return;
         }
-        participantIdentity = m.getParticipantIdentity();
-        inputTrackSid = m.getInputTrackSid();
-        outputTrackSid = m.getOutputTrackSid();
-        if (Fc.isNotBlank(m.getRoomSid())) {
-            roomSid = m.getRoomSid();
-        }
-        // 登记已绑定的 SIP peer 身份给拨号器：转人工只拆这一条 leg（§7.2 L466，身份不明绝不猜测通道）
-        dialer.bindParticipant(participantIdentity, inputTrackSid, outputTrackSid);
-        // 置位并冲刷缓冲的系统播报（FIFO 保序）：此后 sendSpeak 直发。锁内 send() 仅 1-2 次 Redis 发布，
-        // 且 speakGate 是叶子锁（send→binder.sendControl 不回调本会话），无重入／锁序风险。
         int flushed = 0;
         synchronized (speakGate) {
             mediaReady = true;
@@ -879,8 +878,8 @@ public class CustomizeRealtimeSession implements RealtimeModelSession, WsInbound
                 flushed++;
             }
         }
-        log.info("[Customize] session.media_ready: session={} participant={} in={} out={} 冲刷缓冲播报={}",
-                sessionId, participantIdentity, inputTrackSid, outputTrackSid, flushed);
+        mediaReadySignal.complete(true);
+        log.info("[Customize] session.media_ready: session={} generation={} flushed={}", sessionId, generation, flushed);
     }
 
     private void handleFunctionCall(ControlMessages.FunctionCall fc) {
@@ -949,13 +948,13 @@ public class CustomizeRealtimeSession implements RealtimeModelSession, WsInbound
     // ─────────────────────────── 下行封装 ───────────────────────────
 
     /** 盖信封头（sessionId/generation/seq 单调/messageId）后经 binder 下发；epoch 由 binder 权威盖章。 */
-    private void send(ControlMessages.Envelope frame) {
+    private boolean send(ControlMessages.Envelope frame) {
         frame.setSessionId(sessionId)
                 .setGeneration(generation)
                 .setSeq(downSeq.incrementAndGet())
                 .setMessageId(IdUtil.fastSimpleUUID());
         registerCommand(frame);
-        binder.sendControl(sessionId, frame);
+        return binder.sendControl(sessionId, frame);
     }
 
     // ─────────────────────────── §6.3 L404 重连对齐：命令结果账本／播放状态／FSM 相位 ───────────────────────────
@@ -991,6 +990,10 @@ public class CustomizeRealtimeSession implements RealtimeModelSession, WsInbound
     /** 命令结果入账（§6.3 L404）：只更新已登记的命令——未登记的 ack 无从关联，收下只会让账本无界增长。 */
     private void recordCommandAck(ControlMessages.CommandAck ack) {
         String commandId = ack.getCommandId();
+        if (Objects.equals(suspendCommandId, commandId) && ack.getGeneration() == generation
+                && "completed".equals(ack.getStatus())) {
+            transferReady.complete(true);
+        }
         if (Fc.isBlank(commandId) || !commandLedger.containsKey(commandId)) {
             log.debug("[Customize] 收到未登记命令的 ack，忽略: session={} commandId={}", sessionId, commandId);
             return;
@@ -1041,15 +1044,29 @@ public class CustomizeRealtimeSession implements RealtimeModelSession, WsInbound
 
     // ─────────────────────────── §7 转人工：暂停／恢复下发 ───────────────────────────
 
-    /**
-     * 下发 {@code cmd.suspend}（转人工暂停，{@link #close()} 在转接态调用）：{@code envelope.generation} 为<b>当前</b>代次
-     * （暂停不推进 generation，§7.2）；Python 收到后暂停 agent 管线但保持 WS 常驻，等待回切的 {@code cmd.resume}。
-     */
-    private void sendSuspend() {
-        ControlMessages.SuspendClose sc = new ControlMessages.SuspendClose()
-                .setCommandId(IdUtil.fastSimpleUUID())
-                .setReasonCode("transfer");
-        send(sc);
+    public void armMediaDeadline(Runnable onTimeout) {
+        mediaReadySignal.orTimeout(generation == 1 ? 15 : 30, TimeUnit.SECONDS)
+                .exceptionallyAsync(error -> { onTimeout.run(); return false; });
+    }
+
+    public void mediaClosedForTransfer() {
+        transferReady.complete(true);
+    }
+
+    public boolean suspendForTransfer() throws InterruptedException {
+        suspendCommandId = IdUtil.fastSimpleUUID();
+        for (int attempt = 0; attempt < 2; attempt++) {
+            if (transferReady.isDone()) { return true; }
+            send(new ControlMessages.SuspendClose().setCommandId(suspendCommandId).setReasonCode("transfer"));
+            try {
+                return transferReady.get(3, TimeUnit.SECONDS);
+            } catch (TimeoutException e) {
+                log.warn("[Customize] 等待 AudioSocket 暂停超时: session={} attempt={}", sessionId, attempt + 1);
+            } catch (ExecutionException e) {
+                return false;
+            }
+        }
+        return transferReady.isDone();
     }
 
     /**
@@ -1109,8 +1126,7 @@ public class CustomizeRealtimeSession implements RealtimeModelSession, WsInbound
     }
 
     /**
-     * 重连窗口耗尽（看门狗触发）：控制通道永久丢失，释放房间收敛通话。删房→livekit-sip 拆腿→阻塞 {@code Dial(...,g)} 返回→
-     * AGI 主循环取 {@code OVER}→Runner {@code shutdown()}（其 {@code pipeline.close()→dialer.release()} 幂等重叠）。以 CAS 抢占终结权，
+     * 重连窗口耗尽时释放房间和控制通道。Python 关闭媒体 TCP 后，AGI 从 AudioSocket 返回并收尾。以 CAS 抢占终结权，
      * 与 {@link #close()} 互斥（仅首个成功者清理）。<b>不在本后台线程回调 listener</b>（§7.4 L490：终结由 AGI 主循环驱动，避免跨线程发控制事件）。
      */
     private void onReconnectExhausted() {

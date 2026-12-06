@@ -7,8 +7,7 @@
 # 关键点（针对中国大陆防火墙）：
 #   * apt 走阿里云、pip/uv 走清华源，避免拉不下来；
 #   * 依赖用 uv 严格按 uv.lock 安装（--frozen），与本地开发环境完全一致、可复现；
-#   * HF_ENDPOINT=https://hf-mirror.com —— 构建阶段就把 Silero VAD +
-#     多语言 turn-detector 模型预下载进镜像，运行时无需访问 HuggingFace；
+#   * Silero VAD 随 LiveKit 插件安装。构建阶段从 hf-mirror 预下载多语言 turn-detector 模型；
 #   * onnxruntime（VAD / turn-detector 推理）依赖 libgomp1，需装系统库。
 # syntax=docker/dockerfile:1.6
 FROM python:3.11-slim
@@ -44,10 +43,12 @@ RUN --mount=type=cache,target=/root/.cache/uv \
     pip install --no-cache-dir uv -i https://pypi.tuna.tsinghua.edu.cn/simple && \
     uv sync --frozen --no-dev
 
-# 业务代码（agent worker；SIP 对象注册随 worker 启动自动对账，见 apps/sip_provision.py）。
+# 业务代码（agent worker 和 AudioSocket 媒体服务）。
 COPY apps /app_root/apps
+# 防旁人打断：VoxLock 目标说话人提取模型（enroll/chunk_int8）
+COPY models/voxlock /app_root/models/voxlock
 
-# 预下载模型进镜像（走 hf-mirror）：Silero VAD + 多语言 turn-detector。
+# 从 hf-mirror 预下载多语言 turn-detector 模型。
 # 这样容器首启无需联网 HuggingFace，冷启动也更快。
 # BuildKit 缓存挂载 HF 目录：命中即秒过，不再随 apps 代码改动重复联网下载；再 cp 进镜像层保持自包含（首次构建仍会真下载一次）。
 RUN --mount=type=cache,target=/hf-cache \

@@ -77,14 +77,6 @@ public class LiveKitClient {
         return out;
     }
 
-    /** RemoveParticipant（grant roomAdmin，限定房间）。释放已登记的 SIP peer leg（§7.4 L490）。 */
-    public void removeParticipant(String room, String identity) {
-        Map<String, Object> body = new LinkedHashMap<>();
-        body.put("room", room);
-        body.put("identity", identity);
-        twirp(SVC_ROOM + "RemoveParticipant", roomAdminToken(room), body);
-    }
-
     /** DeleteRoom（grant roomCreate，§6.1 L374）。terminal close 幂等清理专属房间。 */
     public void deleteRoom(String room) {
         Map<String, Object> body = new LinkedHashMap<>();

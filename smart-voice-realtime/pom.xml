@@ -5,13 +5,30 @@
     <parent>
         <groupId>com.qidiangk.smart</groupId>
         <artifactId>smart-voice</artifactId>
-        <version>2.0.0</version>
+        <version>2.1.0</version>
     </parent>
     <artifactId>smart-voice-realtime</artifactId>
     <name>Smart Voice Realtime</name>
     <packaging>jar</packaging>
     <description>厂商中立的实时会话编排与扩展契约</description>
     <dependencies>
+        <dependency>
+            <groupId>com.github.k2-fsa</groupId>
+            <artifactId>sherpa-onnx-jvm</artifactId>
+            <version>2.0.1</version>
+        </dependency>
+        <dependency>
+            <groupId>com.github.k2-fsa</groupId>
+            <artifactId>sherpa-onnx-native-lib-linux-x64</artifactId>
+            <version>2.0.1</version>
+            <scope>runtime</scope>
+        </dependency>
+        <dependency>
+            <groupId>com.github.k2-fsa</groupId>
+            <artifactId>sherpa-onnx-native-lib-win-x64</artifactId>
+            <version>2.0.1</version>
+            <scope>runtime</scope>
+        </dependency>
         <dependency>
             <groupId>top.jpower</groupId>
             <artifactId>jpower-core-redis</artifactId>

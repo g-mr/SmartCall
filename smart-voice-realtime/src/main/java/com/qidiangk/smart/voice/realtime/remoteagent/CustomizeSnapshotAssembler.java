@@ -39,7 +39,7 @@ public class CustomizeSnapshotAssembler {
     // ── runtime 默认值（对齐 session-v1.json）──
     private static final double DEF_VAD_THRESHOLD = 0.5;
     private static final double DEF_VAD_DEACTIVATION = 0.35;
-    private static final long DEF_VAD_SILENCE_MS = 800;
+    private static final long DEF_VAD_SILENCE_MS = 500;
     private static final long DEF_VAD_MIN_SPEECH_MS = 50;
     private static final long DEF_VAD_PREFIX_PADDING_MS = 500;
     private static final long DEF_IDLE_TIMEOUT_MS = 0;
@@ -101,6 +101,7 @@ public class CustomizeSnapshotAssembler {
         Map<String, Object> rt = config.getRuntimeConfig() == null ? Map.of() : config.getRuntimeConfig();
         Map<String, Object> vadRt = sub(rt, "vad");
         Map<String, Object> preemptiveRt = sub(rt, "preemptive");
+        Map<String, Object> gateRt = sub(rt, "speaker_gate");
 
         SessionSnapshot.VadConfig vad = new SessionSnapshot.VadConfig()
                 .setThreshold(getDouble(config.getTurnDetectionThreshold(), DEF_VAD_THRESHOLD))
@@ -162,7 +163,15 @@ public class CustomizeSnapshotAssembler {
         return new RuntimeConfig()
                 .setIdle(idle).setVad(vad).setEndpointing(endpointing).setInterruption(interruption)
                 .setAec(aec).setTextProcessing(textProcessing).setGreetingTiming(greetingTiming)
-                .setPreemptive(preemptive);
+                .setPreemptive(preemptive)
+                .setSpeakerGate(new SessionSnapshot.SpeakerGateConfig()
+                        .setEnabled(getBool(gateRt, "enabled", true))
+                        .setThreshold(getDouble(gateRt, "threshold", 0.52))
+                        .setWindowMs(Math.toIntExact(getLong(gateRt, "window_ms", 1000)))
+                        .setEnrollMinMs(Math.toIntExact(getLong(gateRt, "enroll_min_ms", 1000)))
+                        .setEnrollQualityCos(getDouble(gateRt, "enroll_quality_cos", 0.55))
+                        .setUnlockCos(getDouble(gateRt, "unlock_cos", 0.45))
+                        .setUnlockCount(Math.toIntExact(getLong(gateRt, "unlock_count", 3))));
     }
 
     // ─────────────────────────── 模型槽 ───────────────────────────

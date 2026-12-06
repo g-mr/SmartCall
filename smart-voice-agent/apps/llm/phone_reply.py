@@ -28,10 +28,14 @@ from livekit.agents.types import FlushSentinel
 from ..logging_utils import logger
 
 # 句末标点。ASCII 句号只在后面跟空白／引号／结尾时才算句末，避免切开小数点与域名。
-_SENTENCE_END = re.compile(r"""(?:[。！？!?…]+|(?<!\.)\.(?!\.)(?=\s|["”’'」』）】]|$))["”’'」』）】]*""")
-# 迟迟不出现句末标点时（整段只用逗号），累积到这个字符数就先放一段，免得把整轮回复
-# 攥在手里。纯长度阈值，不依赖任何语言的词表，换任何模型都是同一个行为。
-_SEGMENT_FLUSH_CHARS = 6
+_SENTENCE_END = r"""(?:[。！？!?…]+|(?<!\.)\.(?!\.)(?=\s|["”’'」』）】]|$))["”’'」』）】]*"""
+# 子句边界（中文逗号/顿号/分号/冒号）：细粒度放行让 TTS 连续合成，减少句间停顿（杠杆A）。
+# 只用中文标点：ASCII 逗号可能是千分位（1,000），ASCII 分号/冒号多在代码/时间中，避免误切。
+_CLAUSE_END = r"[，、；：]"
+_RELEASE_BOUNDARY = re.compile(_SENTENCE_END + "|" + _CLAUSE_END)
+# 迟迟不出现任何边界时，累积到这个字符数就先放一段，免得把整轮回复攥在手里。
+# 纯长度阈值，不依赖任何语言的词表，换任何模型都是同一个行为。
+_SEGMENT_FLUSH_CHARS = 4
 # 兜底话术备多条随机取用：同一句道歉在一通电话里反复播出，用户会觉得 AI 卡住了，
 # 而且它会以一字不差的文本沉进历史，变成"不管问什么都道歉"的 few-shot 范例。
 _FALLBACKS = (
@@ -63,22 +67,29 @@ class _ReplyText:
 
     def __init__(self) -> None:
         self._pending = ""
+        self._first = True
 
     def push(self, delta: str = "", *, final: bool = False) -> str:
         self._pending += delta
         cut = 0
         ready: list[str] = []
-        for match in _SENTENCE_END.finditer(self._pending):
+        for match in _RELEASE_BOUNDARY.finditer(self._pending):
             if not final and match.end() == len(self._pending) and match.group() == ".":
                 break  # 下一个 delta 可能把它续成域名或小数（qidiangk.com／3.5）
             ready.append(self._pending[cut:match.end()])
             cut = match.end()
         rest = self._pending[cut:]
-        if final or (not ready and len(rest) >= _SEGMENT_FLUSH_CHARS):
+        threshold = 2 if self._first else _SEGMENT_FLUSH_CHARS
+        # 不在数字/小数/千分位中途 flush（避免 12.99／3.5／1,000 被切断误读）；句末/子句边界仍正常放行。
+        mid_number = bool(re.search(r"[0-9.]$|[0-9],$", rest))
+        if final or (not ready and len(rest.strip()) >= threshold and not mid_number):
             ready.append(rest)
             cut = len(self._pending)
         self._pending = self._pending[cut:]
-        return "".join(ready)
+        output = "".join(ready)
+        if output.strip():
+            self._first = False
+        return output
 
     def finish(self) -> str:
         """收尾：余量全部放行，一个字符都不丢。"""

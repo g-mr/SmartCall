@@ -42,6 +42,7 @@ public final class PreparedModelListener implements RealtimeSessionListener, Aut
 
     @Override public synchronized void close() { closed = true; pending.clear(); pendingBytes = 0; }
     @Override public void onUserSpeechStarted() { send(new UserSpeechStarted()); }
+    @Override public void onUserSpeechStarted(long audioStartMs) { send(new UserSpeechStarted(audioStartMs)); }
     @Override public void onUserSpeechStopped() { send(new UserSpeechStopped()); }
     @Override public void onUserTranscript(String text) { send(new UserTranscript(text)); }
     @Override public void onUserFinal(String reqId, String utteranceId, String text) { send(new UserFinal(reqId, utteranceId, text)); }
@@ -63,5 +64,6 @@ public final class PreparedModelListener implements RealtimeSessionListener, Aut
     }
     @Override public void onError(String message) { send(new ModelError(message)); }
     @Override public void onReconnectRequired(String reason) { send(new ModelError(reason, true)); }
+    @Override public void afterDispatch(Runnable action) { send(new ModelEventsHandled(action)); }
     @Override public void onClosed(int code, String reason) { send(new ModelClosed(code, reason)); }
 }

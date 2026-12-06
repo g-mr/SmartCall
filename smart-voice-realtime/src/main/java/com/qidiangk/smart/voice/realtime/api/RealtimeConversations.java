@@ -17,6 +17,7 @@ import org.springframework.beans.factory.ObjectProvider;
 import com.qidiangk.smart.voice.asterisk.agi.fastagi.support.AgiHangupController;
 import java.util.ArrayList;
 import java.util.Objects;
+import java.nio.file.Path;
 
 /** 统一同步通话入口。默认电话接入在 AGI 所有者线程调用，调用方无需装配内部资源。 */
 public class RealtimeConversations {
@@ -28,15 +29,25 @@ public class RealtimeConversations {
     private final ObjectProvider<RealtimeCommandRouter> routers;
     private final ObjectProvider<RealtimeCallExtensions> defaults;
     private final ObjectProvider<RealtimeOutboundCalls> outbound;
+    private final Path speakerModels;
 
     public RealtimeConversations(RealtimeModelAdapterFactory adapters, RealtimeSessionRunner runner,
             ObjectProvider<ManagerConnection> managers, ObjectProvider<RemoteAgentRuntime> remote,
             ObjectProvider<SessionDirectory> directories, ObjectProvider<RealtimeCommandRouter> routers,
             ObjectProvider<RealtimeCallExtensions> defaults, ObjectProvider<RealtimeOutboundCalls> outbound) {
+        this(adapters, runner, managers, remote, directories, routers, defaults, outbound, Path.of("/models"));
+    }
+
+    public RealtimeConversations(RealtimeModelAdapterFactory adapters, RealtimeSessionRunner runner,
+            ObjectProvider<ManagerConnection> managers, ObjectProvider<RemoteAgentRuntime> remote,
+            ObjectProvider<SessionDirectory> directories, ObjectProvider<RealtimeCommandRouter> routers,
+            ObjectProvider<RealtimeCallExtensions> defaults, ObjectProvider<RealtimeOutboundCalls> outbound,
+            Path speakerModels) {
         this.adapters = adapters; this.runner = runner; this.managers = managers; this.remote = remote;
         this.directories = directories; this.routers = routers;
         this.defaults = defaults;
         this.outbound = outbound;
+        this.speakerModels = speakerModels;
     }
 
     public OutboundCallReference dial(DialRequest request, RealtimeSessionConfig source) {
@@ -126,7 +137,7 @@ public class RealtimeConversations {
         try {
             session = new RealtimeCallSession(adapter, config, support, media,
                     extensions.interceptors(), extensions.functionHandlers(), config.getVariables(),
-                    new AgiHangupController(support, manager), extensions.recorder());
+                    new AgiHangupController(support, manager), extensions.recorder(), speakerModels);
             if (context != null) { runtime.register(session.getSessionId(), context); }
             markChannel(manager, call.channelName(), session.getSessionId());
             runner.run(support, session, media, config);

@@ -178,6 +178,7 @@ class JavaChannel:
         # 重连时回呈的最新令牌：初始为 bootstrap，收到 session.token/resync 后刷新
         self._reconnect_token = bootstrap_token
         self._generation = 1
+        self._hello_generation = 1
         self._epoch = 0
         self._up_seq = 0
         self._down_seq = 0
@@ -192,6 +193,10 @@ class JavaChannel:
         self._run_task: asyncio.Task | None = None
         self._closed = False
         self._connected = asyncio.Event()
+        self._on_terminal: Callable[[], Awaitable[None]] | None = None
+
+    def on_terminal(self, callback: Callable[[], Awaitable[None]]) -> None:
+        self._on_terminal = callback
 
     # ---- 只读状态 ----
     @property
@@ -268,7 +273,7 @@ class JavaChannel:
         return {
             "protocolVersion": 1,
             "sessionId": self._session_id,
-            "generation": self._generation,
+            "generation": self._hello_generation if msg_type == "session.prepared" else self._generation,
             "epoch": self._epoch,
             "seq": self._up_seq,
             "messageId": uuid.uuid4().hex,
@@ -363,6 +368,8 @@ class JavaChannel:
             await asyncio.sleep(min(1.0 * attempt, 3.0))  # 有界退避后回呈最新令牌重连
         self._closed = True
         self._fail_pending(ChannelClosed("控制通道已关闭"))
+        if self._on_terminal is not None:
+            await self._on_terminal()
 
     async def _connect_once(self) -> None:
         self._epoch += 1
@@ -426,7 +433,9 @@ class JavaChannel:
         token = getattr(parsed, "reconnectToken", None)
         if token is not None:  # 只保存最新重连令牌，重连时回呈（不自签）
             self._reconnect_token = token.get_secret_value()
-        if parsed.type == "cmd.resume":
+        if parsed.type == "session.hello":
+            self._hello_generation = parsed.generation
+        elif parsed.type == "cmd.resume":
             self._generation = parsed.nextGeneration  # 代次由 owner 的 resume 推进
         elif parsed.type == "session.resync":
             self._align_up_watermark(parsed)

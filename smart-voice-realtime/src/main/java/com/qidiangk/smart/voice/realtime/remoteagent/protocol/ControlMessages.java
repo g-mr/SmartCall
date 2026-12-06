@@ -89,7 +89,7 @@ public final class ControlMessages {
         private String reconnectToken;
     }
 
-    /** {@code session.prepared}（上行）：Python 管线预热并连房完成（不等 SIP participant）。 */
+    /** {@code session.prepared}（上行）：Python 管线预热、连房并启动 AudioSocket 监听。 */
     @Data
     @EqualsAndHashCode(callSuper = true)
     @Accessors(chain = true)
@@ -98,9 +98,12 @@ public final class ControlMessages {
         private String snapshotId;
         private String roomSid;
         private String agentIdentity;
+        private String audioSocketUuid;
+        private String audioSocketHost;
+        private int audioSocketPort;
     }
 
-    /** {@code session.media_ready}（上行）：本代 SIP participant、音频订阅与输出轨均可用。 */
+    /** {@code session.media_ready}（上行）：本代 AudioSocket 连接已认领。 */
     @Data
     @EqualsAndHashCode(callSuper = true)
     @Accessors(chain = true)
@@ -108,9 +111,7 @@ public final class ControlMessages {
         public MediaReady() { setType("session.media_ready"); }
         private String snapshotId;
         private String roomSid;
-        private String participantIdentity;
-        private String inputTrackSid;
-        private String outputTrackSid;
+        private String audioSocketUuid;
     }
 
     /** {@code session.ack}（上行）：消息水位确认。 */

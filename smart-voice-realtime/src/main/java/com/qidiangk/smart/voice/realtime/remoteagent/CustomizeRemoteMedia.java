@@ -23,6 +23,7 @@ public class CustomizeRemoteMedia implements RealtimeMedia {
     private final CustomizeRoomDialer dialer;
     /** 是否已执行过阻塞桥接（{@link #awaitSignal} 仅 AGI 主循环单线程调用，volatile 仅为可见性保险）。 */
     private volatile boolean bridged = false;
+    private AgiSupport support;
 
     public CustomizeRemoteMedia(CustomizeRoomDialer dialer) {
         this.dialer = Objects.requireNonNull(dialer, "CustomizeRemoteMedia 缺拨号器");
@@ -32,17 +33,24 @@ public class CustomizeRemoteMedia implements RealtimeMedia {
     public SessionSignal awaitSignal(RealtimeCallSession session, long timeout, TimeUnit unit) throws InterruptedException {
         if (!bridged) {
             bridged = true;
-            // 阻塞整通：AGI 主循环在此把 caller 桥进 LiveKit 房间，期间控制线程（独立）经 WS/中继驱动对话；
-            // Dial(...,g) 返回=桥接结束（caller 挂机 / LiveKit SIP 腿被拆 / 转人工触发）。
+            session.armRemoteMediaDeadline();
             try {
-                dialer.bridge();
-            } catch (InterruptedException ie) {
-                // 挂机时框架中断 AGI 线程：上抛，交 Runner 主循环按中断收尾（不吞中断）
-                throw ie;
+                int result = dialer.bridge();
+                if (dialer.isTransferring()) {
+                    if (result == 0 && !support.isHangup()) {
+                        session.remoteMediaClosed();
+                    } else {
+                        session.requestTerminalHangup();
+                        return SessionSignal.OVER;
+                    }
+                }
+            } catch (InterruptedException e) {
+                throw e;
             } catch (Exception e) {
-                log.warn("[CustomizeMedia] 桥接 Dial 异常(按通话结束收敛): {}", e.toString());
+                log.warn("[CustomizeMedia] AudioSocket 退出异常: {}", e.toString());
+                if (dialer.isTransferring()) { session.requestTerminalHangup(); }
+                return SessionSignal.OVER;
             }
-            // 拆 SIP 腿会先结束 Dial，控制线程随后才暂停模型并投递 TRANSFER。
             SessionSignal pending = dialer.isTransferring()
                     ? session.takeSignal(timeout, unit)
                     : session.takeSignal(0, TimeUnit.MILLISECONDS);
@@ -56,12 +64,12 @@ public class CustomizeRemoteMedia implements RealtimeMedia {
 
     @Override
     public void prepare(AgiSupport support) {
-        // no-op：无 AudioSocket，音频不经 JVM
+        this.support = support;
     }
 
     @Override
     public void startPlayback(String channelName) {
-        // no-op：下行播放由 LiveKit→SIP 直达 caller
+        // Python sends audio directly to Asterisk.
     }
 
     @Override
@@ -156,16 +164,11 @@ public class CustomizeRemoteMedia implements RealtimeMedia {
 
     @Override
     public void suspend() {
-        // §7.2 step4：转人工暂停——委派拨号器只拆已登记的 LiveKit SIP peer leg，令阻塞 Dial(...,g) 返回，
-        // 保留 caller/AGI/房间/agent；拨号器同时置转接态，会话 close() 据此保留房间而非释放（供恢复期复用）。
         dialer.suspendForTransfer();
     }
 
     @Override
     public void resume(AgiSupport support) {
-        // §7.3 step4：回切 AI——复位桥接标志，使下一次 awaitSignal 重新执行阻塞 Dial 把 caller 桥进（复用/重派/重建的）房间；
-        // 并清转接态复位 hasRoom()/close() 语义。房间复用/重派/重建的抉择由新代次会话 connect() 依健康探测决定，本策略不介入。
-        // support 为同一 caller 通道上下文（拨号器构造期已持有），无需重新绑定。
         bridged = false;
         dialer.clearTransferring();
     }

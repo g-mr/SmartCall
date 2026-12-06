@@ -42,15 +42,4 @@ public class LiveKitProperties implements Serializable {
 
     /** 服务端 API 访问令牌 TTL（秒）；仅覆盖单次调用往返，短时即可，默认 300。 */
     private long accessTokenTtlSeconds = 300L;
-
-    /**
-     * Asterisk 中指向 livekit-sip 的 PJSIP endpoint 名（如 pjsip.conf 的 {@code livekit-trunk}），
-     * AGI 线程据此执行 {@code Dial(PJSIP/{roomName}@{sipTrunk},timeout,g)}。AMI 同样用此全名识别内部媒体腿，
-     * 不把它当作数据库中的业务线路／坐席。此值不是 LiveKit 服务端的 trunk ID。
-     * 留空即视为未启用 customize 派发（{@code AgiRoomDialer} 构造期快速失败）。
-     */
-    private String sipTrunk;
-
-    /** 桥接 caller 进房间的 {@code Dial} 振铃超时（秒，§6.2 L389 启动总期限对齐），默认 30。 */
-    private int dialTimeoutSeconds = 30;
 }

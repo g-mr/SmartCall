@@ -24,7 +24,9 @@ public interface SessionEvent {
     record GreetingCheck() implements SessionEvent {}
 
     /** 服务端 VAD 检测到用户开始说话（打断触发点） */
-    record UserSpeechStarted() implements SessionEvent {}
+    record UserSpeechStarted(long audioStartMs) implements SessionEvent {
+        public UserSpeechStarted() { this(-1); }
+    }
 
     /** 服务端 VAD 检测到用户说话结束 */
     record UserSpeechStopped() implements SessionEvent {}
@@ -70,6 +72,8 @@ public interface SessionEvent {
      *                  供上层在收尾时据实置位打断状态、修正记录与告警。
      */
     record ResponseDone(String responseId, boolean truncated) implements SessionEvent {}
+
+    record ModelEventsHandled(Runnable action) implements SessionEvent {}
 
     /** 模型请求调用工具 */
     record FunctionCall(FunctionCallRequest request) implements SessionEvent {}

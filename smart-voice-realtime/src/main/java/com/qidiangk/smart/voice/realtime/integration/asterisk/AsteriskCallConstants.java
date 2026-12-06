@@ -4,7 +4,7 @@ package com.qidiangk.smart.voice.realtime.integration.asterisk;
 public final class AsteriskCallConstants {
     private AsteriskCallConstants() { }
     public static final String DIAL_APP = "Dial";
-    public static final String DIAL_OPTIONS = "g";
+    public static final String AUDIOSOCKET_APP = "AudioSocket";
     public static final String TRANSFER_DIAL_OPTIONS = "gr";
     public static final String DIAL_STATUS_ANSWER = "ANSWER";
     public static final String DIAL_TARGET_PREFIX = "PJSIP/";

@@ -90,8 +90,9 @@ class QwenASRSTT(stt.STT):
                     open_timeout=options.timeout, close_timeout=1,
                     ping_interval=10, ping_timeout=10, max_size=4 * 1024 * 1024,
                 )
-                while (await _receive(ws)).get("type") != "session.created":
-                    pass
+                created = await _receive(ws)
+                while created.get("type") != "session.created":
+                    created = await _receive(ws)
                 await ws.send(_event("session.update", session={
                     "modalities": ["text"],
                     "input_audio_format": "pcm",
@@ -101,7 +102,7 @@ class QwenASRSTT(stt.STT):
                 }))
                 while (await _receive(ws)).get("type") != "session.updated":
                     pass
-                return ws
+                return ws, (created.get("session") or {}).get("id") or str(ws.id)
         except BaseException as exc:
             if ws is not None:
                 await ws.close()
@@ -114,18 +115,18 @@ class QwenASRSTT(stt.STT):
         async with self._connection_lock:
             if self._closed:
                 raise RuntimeError("QwenASRSTT is closed")
-            if self._prewarmed_ws is None or self._prewarmed_ws.state != State.OPEN:
+            if self._prewarmed_ws is None or self._prewarmed_ws[0].state != State.OPEN:
                 self._prewarmed_ws = await self._connect(DEFAULT_API_CONNECT_OPTIONS)
 
     async def _acquire_connection(self, options):
         async with self._connection_lock:
             if self._closed:
                 raise RuntimeError("QwenASRSTT is closed")
-            ws, self._prewarmed_ws = self._prewarmed_ws, None
-            if ws is not None and ws.state == State.OPEN:
-                return ws
-            if ws is not None:
-                await ws.close()
+            connection, self._prewarmed_ws = self._prewarmed_ws, None
+            if connection is not None and connection[0].state == State.OPEN:
+                return connection
+            if connection is not None:
+                await connection[0].close()
             return await self._connect(options)
 
     async def aclose(self) -> None:
@@ -134,7 +135,7 @@ class QwenASRSTT(stt.STT):
             await stream.aclose()
         async with self._connection_lock:
             if self._prewarmed_ws is not None:
-                await self._prewarmed_ws.close()
+                await self._prewarmed_ws[0].close()
                 self._prewarmed_ws = None
 
 
@@ -142,21 +143,24 @@ class QwenASRStream(stt.RecognizeStream):
     def __init__(self, *, stt: QwenASRSTT, conn_options: APIConnectOptions):
         super().__init__(stt=stt, conn_options=conn_options, sample_rate=stt._sample_rate)
         self._stt: QwenASRSTT = stt
+        self._samples_sent = 0
 
     async def _run(self) -> None:
         ws = None
         try:
-            ws = await self._stt._acquire_connection(self._conn_options)
-            await self._recognize(ws)
+            ws, session_id = await self._stt._acquire_connection(self._conn_options)
+            await self._recognize(ws, session_id)
         except (websockets.exceptions.WebSocketException, OSError, TimeoutError):
             raise APIConnectionError("Qwen ASR stream connection failed") from None
         finally:
             if ws is not None:
                 await ws.close()
 
-    async def _recognize(self, ws) -> None:
+    async def _recognize(self, ws, session_id: str) -> None:
         finishing = False
         finalized = set()
+        timing = {}
+        offset_ms = self._samples_sent * 1000 / self._stt._sample_rate
 
         async def send_audio():
             nonlocal finishing
@@ -164,6 +168,7 @@ class QwenASRStream(stt.RecognizeStream):
                 if isinstance(frame, rtc.AudioFrame):
                     await ws.send(_event("input_audio_buffer.append",
                                          audio=base64.b64encode(frame.data).decode("ascii")))
+                    self._samples_sent += frame.samples_per_channel
                 # Server VAD commits utterances itself; ignore SDK flush markers.
             finishing = True
             await ws.send(_event("session.finish"))
@@ -180,8 +185,11 @@ class QwenASRStream(stt.RecognizeStream):
                 event_type, text = None, ""
                 if kind == "input_audio_buffer.speech_started":
                     event_type = stt.SpeechEventType.START_OF_SPEECH
+                    timing[item_id] = (data.get("audio_start_ms"), None)
                 elif kind == "input_audio_buffer.speech_stopped":
                     event_type = stt.SpeechEventType.END_OF_SPEECH
+                    if item_id not in finalized:
+                        timing[item_id] = (timing.get(item_id, (None, None))[0], data.get("audio_end_ms"))
                 elif kind == "conversation.item.input_audio_transcription.text":
                     if item_id and item_id in finalized:
                         continue
@@ -197,13 +205,20 @@ class QwenASRStream(stt.RecognizeStream):
                     event_type = stt.SpeechEventType.FINAL_TRANSCRIPT
                     text = (data.get("transcript") or "").strip()
                     if not text:
+                        timing.pop(item_id, None)
                         continue
                 if event_type is not None:
+                    if event_type == stt.SpeechEventType.FINAL_TRANSCRIPT:
+                        span = timing.pop(item_id, (None, None))
+                    else:
+                        span = timing.get(item_id, (None, None))
                     self._event_ch.send_nowait(stt.SpeechEvent(
                         type=event_type, request_id=item_id,
                         alternatives=[stt.SpeechData(
                             language=data.get("language") or self._stt._language or "zh", text=text,
-                        )] if text else [],
+                            metadata={"audio_start_ms": span[0], "audio_end_ms": span[1],
+                                      "task_id": session_id, "sentence_id": item_id, "stream_offset_ms": offset_ms},
+                        )] if text or event_type == stt.SpeechEventType.START_OF_SPEECH else [],
                     ))
 
         tasks = [asyncio.create_task(send_audio()), asyncio.create_task(receive_events())]

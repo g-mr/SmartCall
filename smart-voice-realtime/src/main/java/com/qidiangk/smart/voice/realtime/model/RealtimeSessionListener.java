@@ -97,6 +97,11 @@ public interface RealtimeSessionListener {
     /** 厂商确认当前连接不可继续使用，但可新建模型会话。 */
     default void onReconnectRequired(String reason) { onError(reason); }
 
+    /** Run after events sent before this callback have been handled by the call owner. */
+    default void afterDispatch(Runnable action) { action.run(); }
+
+    default void onUserSpeechStarted(long audioStartMs) { onUserSpeechStarted(); }
+
     /** 连接关闭 */
     default void onClosed(int code, String reason) { }
 }

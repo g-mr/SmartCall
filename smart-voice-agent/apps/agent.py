@@ -51,8 +51,8 @@ import json
 import re
 import time
 import uuid
-from collections.abc import AsyncIterable, Callable
-from contextlib import aclosing
+from collections.abc import AsyncGenerator, AsyncIterable, Callable
+from contextlib import aclosing, suppress
 from typing import Any, NamedTuple
 
 from . import config  # 先加载 .env，再导入会读取 HF_ENDPOINT 等环境变量的插件
@@ -77,7 +77,8 @@ from livekit.agents.tokenize.basic import split_words
 from livekit.agents.types import USERDATA_TTS_STARTED_TIME
 from livekit.agents.voice.events import UserStateChangedEvent
 from livekit.agents.voice.io import PlaybackProgressedEvent
-from livekit.agents.voice.room_io import AudioInputOptions, AudioOutputOptions, RoomOptions
+from livekit.agents.voice.io import AudioInput
+from livekit.agents.voice.room_io import RoomOptions
 from livekit.agents.voice.speech_handle import SpeechHandle
 from livekit.agents.voice.transcription import TranscriptSynchronizer
 from livekit.plugins import silero
@@ -86,7 +87,6 @@ from livekit.plugins.turn_detector.multilingual import MultilingualModel
 from .call_settings import aec_warmup_seconds, preemptive_options, summary, turn_handling
 from .candidate_gate import CandidateGate, CandidateScope
 from .common.echo_cancel import EchoCancelledInput, EchoCanceller
-from .common.link_stats import sample_link_stats
 from .java_channel import HANDSHAKE_TIMEOUT_S, ChannelClosed, JavaChannel
 from .llm.context_composer import compose as compose_context
 from .llm.phone_reply import ReplyChunk, stream_phone_reply
@@ -98,7 +98,8 @@ from .resources import PipelineResources
 from .streaming_text import PHONE_TTS_TEXT_TRANSFORMS
 from .responses import ResponseScope, ResponseTracker
 from .session_contract import FunctionDefinition, SessionConfig
-from .sip_provision import ensure_sip_objects, start_self_check
+from .audiosocket import SAMPLE_RATE, AudioSocket, CloseReason
+from .voxlock_input import VoxLockInput
 from .stt import STTFreeQuotaError
 from .stt.preflight import (
     PauseObservingVAD, SpeechPause, preflight_transcripts, preserve_equivalent_candidate,
@@ -756,6 +757,32 @@ class SmartCallAgent(Agent):
             playback_fut.cancel()
             response.settled.set()
 
+    async def _log_stt_events(
+        self, events: AsyncGenerator[stt.SpeechEvent, None],
+    ) -> AsyncGenerator[stt.SpeechEvent, None]:
+        """在预生成和声纹门控之前记录各适配器交付的识别事件。"""
+        kinds = stt.SpeechEventType
+        last_interim = None
+        async with aclosing(events):
+            async for event in events:
+                if event.type == kinds.START_OF_SPEECH:
+                    last_interim = None
+                elif event.type in (kinds.INTERIM_TRANSCRIPT, kinds.FINAL_TRANSCRIPT):
+                    final = event.type == kinds.FINAL_TRANSCRIPT
+                    data = event.alternatives[0] if event.alternatives else None
+                    info = (data.metadata or {}) if data is not None else {}
+                    key = (info.get("task_id", event.request_id), info.get("sentence_id"))
+                    if final or (data is not None and data.text and key != last_interim):
+                        handle = self.session.current_speech
+                        logger.info("【ASR】%s task=%s sentence=%s begin_ms=%s end_ms=%s "
+                                    "stream_offset_ms=%s chars=%d speech_id=%s",
+                                    "最终转写" if final else "首个中间转写", *key,
+                                    info.get("audio_start_ms"), info.get("audio_end_ms"),
+                                    info.get("stream_offset_ms"), len(data.text) if data is not None else 0,
+                                    handle.id if handle is not None else None)
+                        last_interim = None if final else key
+                yield event
+
     async def stt_node(
         self, audio: AsyncIterable[rtc.AudioFrame], model_settings: ModelSettings
     ) -> AsyncIterable[stt.SpeechEvent]:
@@ -769,15 +796,18 @@ class SmartCallAgent(Agent):
         ``user.speech_stopped``——Java 据此维护 ``userSpeaking`` 和静默引导计时。
         """
         # AEC runs on session.input.audio, before the SDK splits audio for VAD and STT.
+        generation = self._state.generation
         audio_in = self._user_tap(audio)
         try:
-            events = Agent.default.stt_node(self, audio_in, model_settings)
+            events = self._log_stt_events(Agent.default.stt_node(self, audio_in, model_settings))
             if self._speech_pause is not None:
                 # 把稳定下来的 partial 升级成 PREFLIGHT_TRANSCRIPT，交给 SDK 原生抢先生成。
                 # 稳定窗、最少词数与句尾白名单门槛都是 preflight.py 顶部的常量。
                 events = preflight_transcripts(events, pause=self._speech_pause)
             async with aclosing(events):
                 async for ev in events:
+                    if self._state.suspended or generation != self._state.generation:
+                        continue
                     if ev.type == stt.SpeechEventType.START_OF_SPEECH:
                         await self._on_speech_started()
                     elif ev.type == stt.SpeechEventType.END_OF_SPEECH:
@@ -785,6 +815,8 @@ class SmartCallAgent(Agent):
                     elif ev.type in (stt.SpeechEventType.INTERIM_TRANSCRIPT, stt.SpeechEventType.PREFLIGHT_TRANSCRIPT,
                                      stt.SpeechEventType.FINAL_TRANSCRIPT):
                         text = ev.alternatives[0].text if ev.alternatives else ""
+                        if self._state.suspended or generation != self._state.generation:
+                            continue
                         playing = self._playing_speech()
                         # The SDK treats every final ASR result as an interruption,
                         # even if VAD never detected speech. During AEC-protected
@@ -951,8 +983,6 @@ class SmartCallAgent(Agent):
                                 (time.perf_counter() - first_frame_at) * 1000,
                                 response.response_id, response.handle_id)
                     await self._on_playback_started(response.response_id, response)
-                if self._aec is not None:
-                    self._aec.push_render(frame)
                 try:
                     await self._archiver.feed_bot(frame, response.response_id)
                 except Exception as exc:  # noqa: BLE001 归档绝不得阻断真实播报
@@ -998,7 +1028,7 @@ class _CallController:
 
     def __init__(
         self, *, channel: JavaChannel, session_cfg: SessionConfig, session: AgentSession,
-        agent: SmartCallAgent, state: _SessionState,
+        agent: SmartCallAgent, state: _SessionState, media: AudioSocket, room: rtc.Room,
     ) -> None:
         self._ch = channel
         self._cfg = session_cfg
@@ -1006,7 +1036,10 @@ class _CallController:
         self._agent = agent
         self._state = state
         self._tasks: set[asyncio.Task] = set()
-        self._link_probe: asyncio.Task | None = None  # 入站链路统计采样，重绑时需先停旧的
+        self._media = media
+        self._room = room
+        self._suspend_task: asyncio.Task | None = None
+        self._last_suspend_id: str | None = None
         self._held: dict[str, Any] = {}  # responseId → 挂起（hold）的播报闭包
         # 已执行命令（有界，插入序淘汰最旧）：重连 resync 回放命令结果时预填，令重复到达的
         # cmd.speak_*／cmd.config_update 不再产生第二次副作用（§6.3 L404「不重播 greeting、不重跑工具」）。
@@ -1300,13 +1333,28 @@ class _CallController:
         #   留待阶段5真实环境联调时按 update_chat_ctx／generate_reply(tool_choice=) 接入。
 
     def _on_suspend(self, msg: Any) -> None:
+        if msg.generation != self._state.generation:
+            return
+        if msg.commandId != self._last_suspend_id:
+            self._last_suspend_id = msg.commandId
+            self._suspend_task = self._spawn(self._suspend())
+        self._spawn(self._ack_suspend(msg.commandId, self._suspend_task))
+
+    async def _suspend(self) -> None:
         self._state.suspended = True
         self._held.clear()
         self._ch.abandon_function_calls()
-        self._agent._invalidate_gate("suspend")  # 人工接管：作废在途候选，恢复后重新生成
-        self._session.interrupt()  # 立即停当前输出；人工期间门控拦截新回复／工具
-        self._session.room_io.unset_participant()
-        logger.info("【转人工】suspend，已暂停 AI 输出 reason=%s", msg.reasonCode)
+        self._agent._invalidate_gate("suspend")
+        self._session.clear_user_turn()
+        self._session.interrupt(force=True)
+        await self._media.disconnect(CloseReason.SUSPEND)
+
+    async def _ack_suspend(self, command_id: str, task: asyncio.Task) -> None:
+        await task
+        try:
+            await self._ch.send("command.ack", commandId=command_id, status="completed")
+        except ChannelClosed:
+            pass
 
     def _on_resume(self, msg: Any) -> None:
         # generation 已由 JavaChannel._on_text 依 cmd.resume 推进；快照随恢复一并接管
@@ -1319,14 +1367,14 @@ class _CallController:
         self._agent._invalidate_gate("generation_changed")  # 旧代次候选不得跨恢复存活
         # 恢复顺序是硬约束：**先**灌回已确认上下文，**再**重绑新 SIP 腿——承接话术必须在 AI
         # 已有记忆之后才播出，否则「我们继续刚才的话题」后面接的是一片空白（§7.3 step4-5）。
-        # 新 SIP 腿要等 Java connect() 返回后才 Dial，故整链必须异步（同步返回时不得抢报 media_ready）。
+        # AGI 媒体连接要等 Java connect() 返回后才建立，故整链必须异步（同步返回时不得抢报 media_ready）。
         self._spawn(self._after_resume(msg))
         logger.info("【回AI】resume，generation=%d snapshot=%s 上下文=%d条@v%s",
                     self._state.generation, msg.snapshotId,
                     len(getattr(msg, "context", ()) or ()), getattr(msg, "contextVersion", 0))
 
     async def _after_resume(self, msg: Any) -> None:
-        """回切恢复链：先回灌确认上下文，再重绑本代新 SIP 腿（§7.3 step4-5）。
+        """回切恢复链：先回灌确认上下文，再认领本代电话连接（§7.3 step4-5）。
 
         回灌失败只如实报错、**不阻断重绑**：宁可 AI 以空记忆承接（有日志为证），
         也不能让 caller 永远接不回 AI（那等于整通电话卡死在人工段之后）。
@@ -1335,7 +1383,10 @@ class _CallController:
             await self._restore_context(msg)
         except Exception as exc:  # noqa: BLE001 恢复失败不得卡死重绑链
             logger.error("【回AI】确认上下文回灌失败，AI 将以空记忆承接：%s", exc)
-        await self.bind_sip_media(RESUME_MEDIA_TIMEOUT_S)
+        if msg.nextGeneration == self._state.generation:
+            self._session.clear_user_turn()
+            self._session.input.audio = _telephone_input(self._agent, self._media, reset=True)
+            await self.bind_phone_media(RESUME_MEDIA_TIMEOUT_S)
 
     async def _restore_context(self, msg: Any) -> None:
         """把 ``cmd.resume`` 回放的已确认上下文灌进 agent 记忆（§6.4 L417-418、§7.3 step4）。
@@ -1382,7 +1433,7 @@ class _CallController:
             )
             self._held.clear()
             self._agent._invalidate_gate("resync_misaligned")
-            self._session.interrupt()
+            self._session.interrupt(force=True)
             self._spawn(self._report_misaligned())
             return
         if msg.generation > self._ch.generation:
@@ -1394,6 +1445,8 @@ class _CallController:
         self._align_playback(msg)
         # §6.4 L411：先对账收包水位，再补发有界缓存中的缺块（best-effort，不影响通话）
         self._spawn(self._resend_pcm(msg))
+        if msg.generation == self._state.generation and self._media.claimed:
+            self._spawn(self._report_media_ready())
         logger.info("【重连】resync 已对齐 phase=%s snapshot=%s 命令=%d 播放=%s/%s 音频水位=%d",
                     msg.phase, msg.snapshotId, len(msg.commands),
                     msg.playbackResponseId, msg.playbackGate, len(msg.audioWatermarks))
@@ -1444,51 +1497,23 @@ class _CallController:
         except Exception as exc:  # noqa: BLE001 通道可能已不可用，Java 侧重连看门狗另有兜底收敛
             logger.warning("【重连】resync 失配上报未送达：%s", exc)
 
-    async def bind_sip_media(self, timeout: float = 10.0) -> None:
-        """绑定当前 SIP 主叫，并在收发音轨就绪后通知 Java 放行播报。"""
-        generation = self._state.generation
+    async def bind_phone_media(self, timeout: float = 10.0) -> None:
         try:
-            room_io = self._session.room_io
-            room = room_io.room
-            media = await _await_sip_media(room, timeout)
-            if media is None:
-                logger.warning("【媒体】等待 SIP 音轨超时（%.1fs） generation=%d", timeout, generation)
+            if not await self._media.claim(timeout):
+                logger.error("【AudioSocket】等待话路连接超时 generation=%d", self._state.generation)
+                await self._ch.send("session.error", reasonCode="media_bind_timeout")
                 return
-            room_sid = await room.sid
-            if generation != self._state.generation:
-                return
-            participant, input_sid, output_sid = media
-            room_io.set_participant(participant.identity)
-            self._start_link_probe(participant, input_sid)
             self._state.suspended = False
-            await self._ch.send(
-                "session.media_ready",
-                snapshotId=self._state.snapshot_id,
-                roomSid=room_sid,
-                participantIdentity=participant.identity,
-                inputTrackSid=input_sid,
-                outputTrackSid=output_sid,
-            )
-            logger.info("【媒体】双向就绪 participant=%s generation=%d", participant.identity, generation)
+            await self._report_media_ready()
         except ChannelClosed:
-            logger.warning("【媒体】控制失联，media_ready 未上报")
+            logger.warning("【AudioSocket】控制失联，媒体未上报就绪")
 
-    def _start_link_probe(self, participant: rtc.RemoteParticipant, input_sid: str) -> None:
-        """音轨可用后立即开始采样入站链路统计；重绑时先停上一个，避免重复打点。
-
-        媒体往返延迟是本次优化的决定性变量，而它到底是抖动缓冲还是网络跳转，
-        只能从入站 RTP 统计看出来。采样是诊断旁路，启不来也不得影响媒体绑定。
-        """
-        track = next(
-            (pub.track for pub in participant.track_publications.values() if pub.sid == input_sid),
-            None,
-        )
-        if track is None:
-            logger.warning("【链路】未找到入站音轨 sid=%s，本次不做链路统计", input_sid)
-            return
-        if self._link_probe is not None:
-            self._link_probe.cancel()
-        self._link_probe = self._spawn(sample_link_stats(track))
+    async def _report_media_ready(self) -> None:
+        try:
+            await self._ch.send("session.media_ready", snapshotId=self._state.snapshot_id,
+                                roomSid=await self._room.sid, audioSocketUuid=str(self._media.uuid))
+        except ChannelClosed:
+            pass
 
     async def aclose(self) -> None:
         for task in list(self._tasks):
@@ -1522,89 +1547,47 @@ def _agent_identity(room: rtc.Room) -> str:
     return room.local_participant.identity
 
 
-def _local_audio_track_sid(room: rtc.Room) -> str | None:
-    for pub in room.local_participant.track_publications.values():
-        if pub.kind == rtc.TrackKind.KIND_AUDIO:
-            return pub.sid
-    return None
-
-
-async def _await_sip_media(room: rtc.Room, timeout: float) -> tuple[rtc.RemoteParticipant, str, str] | None:
-    """等待 SIP 主叫的已订阅音轨和本 Agent 发布的音轨。"""
-    deadline = time.monotonic() + timeout
-    while time.monotonic() < deadline:
-        for p in room.remote_participants.values():
-            if p.kind != rtc.ParticipantKind.PARTICIPANT_KIND_SIP:
-                continue
-            for pub in p.track_publications.values():
-                if pub.kind != rtc.TrackKind.KIND_AUDIO:
-                    continue
-                if not pub.subscribed:
-                    pub.set_subscribed(True)
-                    continue
-                if pub.track is not None and (output_sid := _local_audio_track_sid(room)):
-                    return p, pub.sid, output_sid
-        await asyncio.sleep(0.05)
-    return None
-
-
 def prewarm(proc: JobProcess) -> None:
     """worker 进程启动即加载本地模型（每进程一次，进房前完成）。"""
     # cli 的 setup_logging 会把 root 压回 INFO，这里重新抬到 DEBUG 全量落盘
     setup_logging()
     proc.userdata["vad"] = silero.VAD.load()
+    try:
+        from .voxlock_input import load_voxlock
+        load_voxlock()  # VoxLock 目标说话人提取（防旁人打断主力，进程级共享预加载）
+    except Exception as exc:  # noqa: BLE001
+        logger.warning("【VoxLock】预热失败: %s", exc)
+
+
+def _telephone_input(agent: SmartCallAgent, media: AudioSocket, *, reset: bool = False) -> AudioInput:
+    source: AudioInput = media.input
+    # 防旁人打断开启时插入 VoxLock 目标说话人提取（模型无关；VoxLock 不可用内部直通兜底）
+    if agent._cfg.runtime.speaker_gate.enabled:
+        source = VoxLockInput(source, lambda: agent._playing_speech() is not None)
+    if agent._aec is None:
+        return source
+    if reset:
+        aec = agent._cfg.runtime.aec
+        agent._aec = EchoCanceller(stream_delay_ms=aec.delay_ms, noise_suppression=aec.noise_suppression,
+                                  high_pass_filter=aec.high_pass)
+    return EchoCancelledInput(source, agent._aec, None)
 
 
 async def _start_audio_session(
     session: AgentSession, agent: SmartCallAgent, room: rtc.Room,
-    cfg: SessionConfig, resources: PipelineResources,
+    media: AudioSocket, resources: PipelineResources,
 ) -> None:
-    """电话只经 RoomIO 收发音频；转写同步在本地完成，不向房间发送数据包。"""
-    await session.start(
-        agent=agent,
-        room=room,
-        room_options=RoomOptions(
-            participant_kinds=[rtc.ParticipantKind.PARTICIPANT_KIND_SIP],
-            audio_input=AudioInputOptions(
-                sample_rate=cfg.audio.input.sampleRate,
-                num_channels=cfg.audio.input.channels,
-                frame_size_ms=_PHONE_FRAME_MS,
-            ),
-            audio_output=AudioOutputOptions(
-                sample_rate=cfg.audio.output.sampleRate,
-                num_channels=cfg.audio.output.channels,
-                # 显式关 Opus DTX：静音期发包稀疏会让接收端 jitter buffer 反复重适应，
-                # 而电话腿最终转成 G.711 恒定码率，DTX 在 SIP 侧省不到带宽。
-                # source 保留 SDK 默认值。
-                track_publish_options=rtc.TrackPublishOptions(
-                    source=rtc.TrackSource.SOURCE_MICROPHONE, dtx=False,
-                ),
-            ),
-            text_input=False,
-            text_output=False,
-            close_on_disconnect=False,
-            delete_room_on_close=False,
-        ),
-        # record=False 不会关闭默认的 SessionHost。电话控制只允许走 Java WSS，
-        # 无需 SDK 的房间 RPC／事件广播；挂断删房时也就不会再尝试 stream_bytes。
-        session_host=False,
-        record=False,
-    )
-    if agent._aec is not None:
-        audio_input = session.input.audio
-        if audio_input is None:
-            raise RuntimeError("telephone_audio_input_unavailable")
-        # STT-node-only filtering leaves VAD hearing the raw loudspeaker echo,
-        # which pauses and interrupts the same reply even when ASR is clean.
-        session.input.audio = EchoCancelledInput(audio_input, agent._aec)
-        logger.info("【AEC】回声消除已接入电话输入，VAD / ASR 共用处理后的音频")
+    session.input.audio = _telephone_input(agent, media)
+
+    def render(pcm: bytes) -> None:
+        if agent._aec is not None:
+            agent._aec.push_render(rtc.AudioFrame(pcm, SAMPLE_RATE, 1, len(pcm) // 2))
+
+    media.render = render
     # 仅禁用 text_output 会一起移除 RoomIO 的 TranscriptSynchronizer，导致打断时
     # SDK 把全部已生成文本当作已播出文本。保留同一同步器，但不接房间转写发布器。
-    audio_output = session.output.audio
-    if audio_output is None:
-        raise RuntimeError("telephone_audio_output_unavailable")
     synchronizer = resources.push_closeable(TranscriptSynchronizer(
-        next_in_chain_audio=audio_output,
+        next_in_chain_audio=media.output,
         next_in_chain_text=None,
     ), label="local transcript synchronizer")
     observed = ObservedAudioOutput(synchronizer.audio_output, agent._observe_playback)
@@ -1615,6 +1598,14 @@ async def _start_audio_session(
     ))
     session.output.audio = observed
     session.output.transcription = synchronizer.text_output
+    await session.start(
+        agent=agent,
+        room=room,
+        room_options=RoomOptions(audio_input=False, audio_output=False, text_input=False,
+                                 text_output=False, close_on_disconnect=False, delete_room_on_close=False),
+        session_host=False,
+        record=False,
+    )
 
 
 async def entrypoint(ctx: JobContext) -> None:
@@ -1672,9 +1663,9 @@ async def entrypoint(ctx: JobContext) -> None:
             rt.interruption.min_duration_ms, rt.interruption.min_words,
             rt.interruption.resume_false_interruption, rt.aec.enabled, _PHONE_FRAME_MS,
         )
-        vad = ctx.proc.userdata["vad"]
+        local_vad = ctx.proc.userdata["vad"]
         # 必须在包装前调用：PauseObservingVAD 只转发流事件与 metrics，不代理 update_options。
-        vad.update_options(
+        local_vad.update_options(
             activation_threshold=rt.vad.threshold,
             deactivation_threshold=rt.vad.deactivation_threshold,
             min_silence_duration=rt.vad.silence_duration_ms / 1000,
@@ -1684,8 +1675,16 @@ async def entrypoint(ctx: JobContext) -> None:
         # 预飞抢跑开启时包一层只读抽头，把 VAD 停顿事件喂给 SpeechPause 以收紧稳定窗；
         # 抽头是共享 silero 实例上的 metrics 监听器，必须登记释放。
         speech_pause = SpeechPause() if config.STT_PREFLIGHT_ENABLED else None
-        session_vad = vad if speech_pause is None else resources.push_closeable(
-            PauseObservingVAD(vad, speech_pause), label="pause observing vad")
+        # voxlock_only：VoxLock 提取主叫即可；VoxLock 不可用等同关闭防旁人打断（直通普通打断）
+        voxlock_ok = False
+        if rt.speaker_gate.enabled:
+            try:
+                from .voxlock_input import load_voxlock
+                await asyncio.to_thread(load_voxlock)
+                voxlock_ok = True
+            except Exception as exc:  # noqa: BLE001
+                logger.warning("【旁人防护】VoxLock 不可用(%s)，等同关闭防旁人打断（直通普通打断）", exc)
+        logger.info("【旁人防护】voxlock=%s", voxlock_ok)
         th = turn_handling(rt)
         if rt.endpointing.detector == "multilingual":
             th["turn_detection"] = MultilingualModel()  # 语义端点检测（本地 ONNX，多语言）
@@ -1695,6 +1694,11 @@ async def entrypoint(ctx: JobContext) -> None:
         th["interruption"]["enabled"] = rt.interruption.enabled
 
         agent = SmartCallAgent(session_cfg=cfg, channel=channel, state=state, speech_pause=speech_pause)
+        session_vad = local_vad
+        if speech_pause is not None:
+            session_vad = resources.push_closeable(PauseObservingVAD(
+                local_vad, speech_pause, None
+            ), label="observing vad")
         resources.push_closeable(agent._prepared_synthesis, label="prepared synthesis")
         session = AgentSession(
             stt=pipeline.stt,
@@ -1707,8 +1711,27 @@ async def entrypoint(ctx: JobContext) -> None:
             # 电话回声在话路侧已消除时 Java 下发 0，避免框架预热期把开场白前几秒静音
             aec_warmup_duration=aec_warmup_seconds(rt),
         )
+        def on_media_disconnect(reason: CloseReason) -> None:
+            if reason != CloseReason.SUSPEND:
+                ctx.shutdown(reason=f"AudioSocket {reason}")
+
+        media = resources.push_closeable(AudioSocket(on_media_disconnect), label="telephone media")
+        try:
+            port = await media.start(config.AUDIOSOCKET_PORT_RANGE)
+        except OSError:
+            with suppress(ChannelClosed):
+                await channel.send("session.error", reasonCode="media_listen_failed")
+                await channel.flush()
+            raise
+
+        async def on_control_terminal() -> None:
+            await media.disconnect(CloseReason.ERROR)
+            session.shutdown(drain=False)
+
+        channel.on_terminal(on_control_terminal)
         controller = _CallController(
-            channel=channel, session_cfg=cfg, session=session, agent=agent, state=state
+            channel=channel, session_cfg=cfg, session=session, agent=agent, state=state,
+            media=media, room=ctx.room,
         )
         controller.register()
         latency = LatencyAggregator()
@@ -1717,11 +1740,7 @@ async def entrypoint(ctx: JobContext) -> None:
         session.on("agent_false_interruption", lambda ev: logger.info("【打断】误打断判定 resumed=%s", ev.resumed))
         session.on("close", lambda ev: ctx.shutdown(reason=f"agent session closed: {ev.reason.value}"))
 
-        # 显式 RoomIO：不因 SIP 腿退出自动结束会话、不在关闭时删房（转人工／恢复要复用）。
-        # 音频采样率一律取**契约声明值**而非框架默认（24000）：SIP 侧本就是 8k G.711，按契约
-        # 8000 订阅可省掉一次"8k→24k 上采样后再由归档降回 8k"的无谓变换，也让 stt_node 抽头帧
-        # 与 §6.4 段描述符声明、Java 侧留档封装三处采样率天然一致（§6.4 L416）。
-        await _start_audio_session(session, agent, ctx.room, cfg, resources)
+        await _start_audio_session(session, agent, ctx.room, media, resources)
         await ctx.connect()
 
         await channel.send(
@@ -1729,10 +1748,12 @@ async def entrypoint(ctx: JobContext) -> None:
             snapshotId=cfg.snapshotId,
             roomSid=await ctx.room.sid,
             agentIdentity=_agent_identity(ctx.room),
+            audioSocketUuid=str(media.uuid),
+            audioSocketHost=config.AUDIOSOCKET_ADVERTISE_HOST,
+            audioSocketPort=port,
         )
-        logger.info("【会话】已上报 prepared，等 Java Dial")
         if hello.generation == 1:
-            await controller.bind_sip_media()
+            await controller.bind_phone_media()
         # 开场白／多轮／打断／转人工均由 Java 下行命令驱动；entrypoint 返回后框架
         # 依房间连接维持 job，shutdown 回调负责逆序清理（不在此 finally 提前释放）。
     except Exception as exc:
@@ -1751,12 +1772,6 @@ if __name__ == "__main__":
     # 赶在 livekit cli 接管日志前装好文件 handler，worker 注册／推理进程等框架内部
     # 日志从第一行起就有完整留底（控制台交给 cli 自己装）
     setup_logging(console=False)
-    # 启动即对账 LiveKit SIP 运行期对象（inbound trunk / outbound trunk / callee dispatch）：
-    # .env 为唯一权威，缺失即建、受管字段漂移即 update 覆盖；失败只记日志、不阻断 worker
-    # 启动（dashscope 路径不依赖 SIP）。cli.run_app() 随后独占主事件循环，故启动对账用
-    # asyncio.run 同步跑完，周期自检（对象被误删后自动重建）另起 daemon 线程与主循环解耦。
-    asyncio.run(ensure_sip_objects())
-    start_self_check()
     cli.run_app(
         WorkerOptions(
             entrypoint_fnc=entrypoint,

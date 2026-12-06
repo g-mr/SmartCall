@@ -93,7 +93,7 @@ cp script/.env.example script/.env
 
 ```bash
 mvn -pl smart-demo -am clean package jib:dockerBuild -DskipTests
-docker build -t smart/smart-agent:2.0.0 ./smart-voice-agent
+docker build -t smart/smart-agent:2.1.0 ./smart-voice-agent
 ```
 
 **3. 启动服务**
@@ -138,7 +138,7 @@ docker compose logs -f smart-agent
 <dependency>
     <groupId>com.qidiangk.smart</groupId>
     <artifactId>smart-voice-realtime</artifactId>
-    <version>2.0.0</version>
+    <version>2.1.0</version>
 </dependency>
 ```
 

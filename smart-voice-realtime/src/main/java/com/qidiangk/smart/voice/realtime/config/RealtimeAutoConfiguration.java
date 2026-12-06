@@ -14,8 +14,6 @@ import com.qidiangk.smart.voice.realtime.record.RealtimeCallRecorder;
 import com.qidiangk.smart.voice.realtime.api.RealtimeSessionConfigProvider;
 import com.qidiangk.smart.voice.realtime.integration.asterisk.AsteriskTransferOperations;
 import com.qidiangk.smart.voice.realtime.integration.asterisk.QueueTransferListener;
-import com.qidiangk.smart.voice.realtime.integration.asterisk.AmiChannelClassifier;
-import com.qidiangk.smart.voice.realtime.integration.asterisk.AsteriskBridgeProperties;
 import com.qidiangk.smart.voice.realtime.integration.asterisk.RealtimeOutboundCalls;
 import com.qidiangk.smart.voice.realtime.integration.livekit.LiveKitProperties;
 import com.qidiangk.smart.voice.realtime.remoteagent.RemoteAgentRuntime;
@@ -32,7 +30,7 @@ import java.util.List;
 
 /** 仅注册无外部副作用的通用组件，不扫描宿主、不启动电话或模型连接。 */
 @AutoConfiguration(beforeName = "com.qidiangk.smart.voice.asterisk.ami.AmiConfig")
-@EnableConfigurationProperties({RealtimeTelephoneProperties.class, LiveKitProperties.class, AsteriskBridgeProperties.class})
+@EnableConfigurationProperties({RealtimeTelephoneProperties.class, LiveKitProperties.class})
 public class RealtimeAutoConfiguration {
     @Bean @ConditionalOnMissingBean
     RealtimeCallExtensions realtimeCallExtensions(List<RealtimeTurnInterceptor> interceptors,
@@ -59,10 +57,6 @@ public class RealtimeAutoConfiguration {
         return operations::transfer;
     }
 
-    @Bean @ConditionalOnMissingBean
-    AmiChannelClassifier amiChannelClassifier(LiveKitProperties properties, AsteriskBridgeProperties bridge) {
-        return new AmiChannelClassifier(bridge, properties);
-    }
     @Bean
     @ConditionalOnMissingBean
     RealtimeSessionRegistry realtimeSessionRegistry(List<RealtimeSessionLifecycle> lifecycles) {
@@ -85,7 +79,9 @@ public class RealtimeAutoConfiguration {
     RealtimeConversations realtimeConversations(RealtimeModelAdapterFactory adapters, RealtimeSessionRunner runner,
             ObjectProvider<ManagerConnection> managers, ObjectProvider<RemoteAgentRuntime> remote,
             ObjectProvider<SessionDirectory> directories, ObjectProvider<RealtimeCommandRouter> routers,
-            ObjectProvider<RealtimeCallExtensions> defaults, ObjectProvider<RealtimeOutboundCalls> outbound) {
-        return new RealtimeConversations(adapters, runner, managers, remote, directories, routers, defaults, outbound);
+            ObjectProvider<RealtimeCallExtensions> defaults, ObjectProvider<RealtimeOutboundCalls> outbound,
+            @org.springframework.beans.factory.annotation.Value("${smart.realtime.gate.model-dir:/models}") String modelDirectory) {
+        return new RealtimeConversations(adapters, runner, managers, remote, directories, routers, defaults, outbound,
+                java.nio.file.Path.of(modelDirectory));
     }
 }

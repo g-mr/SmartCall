@@ -17,6 +17,7 @@ Agent 实例创建、随通话结束销毁（换 FreeSWITCH 之外的网关也�
 from __future__ import annotations
 
 from collections import deque
+from collections.abc import Callable
 
 from livekit import rtc
 from livekit.agents.utils.audio import AudioByteStream
@@ -87,6 +88,8 @@ class EchoCanceller:
 
     def push_render(self, frame: rtc.AudioFrame) -> None:
         """排队待播放的参考帧；由采集路按真实的 10ms 音频时钟消费。"""
+        if self._render_paused:
+            return
         try:
             for f in self._to_16k(frame, render=True):
                 for chunk in self._render_buf.write(f.data.tobytes()):
@@ -104,13 +107,16 @@ class EchoCanceller:
         self._render_frames.clear()
         self._render_buf.clear()
 
-    def process_capture(self, frame: rtc.AudioFrame) -> list[rtc.AudioFrame]:
+    def process_capture(
+        self, frame: rtc.AudioFrame, capture_tap: Callable[[bytes | None], None] | None = None,
+    ) -> list[rtc.AudioFrame]:
         """处理采集路：就地减掉回声，返回消完回声的 16k/10ms 帧供 ASR 使用。
 
         输入不足 10ms 时先缓冲、返回空列表；攒够后一次吐出多帧。出错时退回原始
         帧，避免 ASR 断流。
         """
         out: list[rtc.AudioFrame] = []
+        raw: list[bytes] = []
         try:
             for f in self._to_16k(frame, render=False):
                 for chunk in self._capture_buf.write(f.data.tobytes()):
@@ -124,24 +130,35 @@ class EchoCanceller:
                                      self._silence, _AEC_RATE, _AEC_CHANNELS, _SAMPLES_10MS,
                                  ))
                     self._apm.process_reverse_stream(reference)
+                    if capture_tap is not None:
+                        raw.append(chunk.data.tobytes())
                     self._apm.process_stream(chunk)  # 就地消回声
                     out.append(chunk)
         except Exception as exc:  # noqa: BLE001 出错退回原始音频，别让 ASR 断流
             logger.warning("【AEC】采集路处理异常，退回原始音频：%s", exc)
+            if capture_tap is not None:
+                capture_tap(None)
             return [frame]
+        if capture_tap is not None:
+            for pcm in raw:
+                capture_tap(pcm)
         return out
 
 
 class EchoCancelledInput(AudioInput):
     """Clean capture once before the SDK fans it out to VAD and STT."""
 
-    def __init__(self, source: AudioInput, canceller: EchoCanceller) -> None:
+    def __init__(
+        self, source: AudioInput, canceller: EchoCanceller,
+        capture_tap: Callable[[bytes | None], None] | None = None,
+    ) -> None:
         super().__init__(label="echo-cancelled telephone input", source=source)
         self._canceller = canceller
+        self._capture_tap = capture_tap
         self._frames: deque[rtc.AudioFrame] = deque()
 
     async def __anext__(self) -> rtc.AudioFrame:
         while not self._frames:
             frame = await self.source.__anext__()
-            self._frames.extend(self._canceller.process_capture(frame))
+            self._frames.extend(self._canceller.process_capture(frame, self._capture_tap))
         return self._frames.popleft()

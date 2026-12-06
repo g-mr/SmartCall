@@ -2,7 +2,7 @@
 
 import asyncio
 import time
-from collections.abc import AsyncGenerator
+from collections.abc import AsyncGenerator, Callable
 from dataclasses import replace
 
 from livekit import rtc
@@ -51,10 +51,12 @@ class SpeechPause:
 class PauseObservingVAD(vad.VAD):
     """Tap the existing VAD stream before forwarding the same events to LiveKit."""
 
-    def __init__(self, source: vad.VAD, pause: SpeechPause) -> None:
+    def __init__(self, source: vad.VAD, pause: SpeechPause | None,
+                 observe: Callable[[vad.VADEvent], None] | None = None) -> None:
         super().__init__(capabilities=source.capabilities)
         self._source = source
         self._pause = pause
+        self._observe = observe
         source.on("metrics_collected", self._forward_metrics)
 
     @property
@@ -69,16 +71,18 @@ class PauseObservingVAD(vad.VAD):
         self.emit("metrics_collected", metrics)
 
     def stream(self) -> vad.VADStream:
-        return _PauseObservingStream(self._source.stream(), self._pause)
+        return _PauseObservingStream(self._source.stream(), self._pause, self._observe)
 
     async def aclose(self) -> None:
         self._source.off("metrics_collected", self._forward_metrics)
 
 
 class _PauseObservingStream(vad.VADStream):
-    def __init__(self, source: vad.VADStream, pause: SpeechPause) -> None:
+    def __init__(self, source: vad.VADStream, pause: SpeechPause | None,
+                 observe: Callable[[vad.VADEvent], None] | None) -> None:
         self._source = source
         self._pause = pause
+        self._observe = observe
 
     async def _main_task(self) -> None:
         # The underlying stream owns the inference task.
@@ -98,7 +102,10 @@ class _PauseObservingStream(vad.VADStream):
 
     async def __anext__(self) -> vad.VADEvent:
         event = await anext(self._source)
-        self._pause.observe(event)
+        if self._pause is not None:
+            self._pause.observe(event)
+        if self._observe is not None:
+            self._observe(event)
         return event
 
 

@@ -53,13 +53,8 @@ def _bool(name: str, default: bool) -> bool:
     return raw.strip().lower() in ("1", "true", "yes", "on")
 
 
-def _csv(name: str) -> list[str]:
-    """读取逗号分隔的列表型环境变量：去空白与空项；未设置返回空列表。"""
-    return [p.strip() for p in os.getenv(name, "").split(",") if p.strip()]
-
-
-# ----- LiveKit 自建服务器（worker 连接 + SIP 对象注册 REST）-----
-# worker（cli.run_app）与 sip_provision.py 从这里取服务器地址与 API 凭证；
+# ----- LiveKit 自建服务器（worker 连接）-----
+# worker 从这里读取服务器地址与 API 凭证。
 # 这是部署级基础设施密钥，不属于按通模型凭证。
 LIVEKIT_URL = os.getenv("LIVEKIT_URL", "ws://127.0.0.1:7880")
 LIVEKIT_API_KEY = os.getenv("LIVEKIT_API_KEY", "devkey")
@@ -80,39 +75,17 @@ DOUBAO_PREWARM_SIZE = _int("DOUBAO_PREWARM_SIZE", 1)
 # 缺少有效 Java 绑定的任务由 worker 拒绝（§6.5 L441）。
 AGENT_NAME = os.getenv("AGENT_NAME", "smartcall-agent")
 
-# ----- LiveKit SIP 运行期对象声明式注册（apps/sip_provision.py）-----
-# .env 是 inbound trunk / outbound trunk / callee dispatch 三类对象的唯一权威声明：
-# worker 启动与周期自检时把 LiveKit 里的对象对账成这里的值——缺失即建、受管字段漂移
-# 即 update 整体覆盖、一致则不动；按名称匹配，只管理本模块声明的对象，不删其他线路/规则。
-# 注册复用上面的 LIVEKIT_API_KEY/SECRET（SDK 自签令牌默认带 sip:admin），零新增凭证。
-# 总开关关闭、或关键地址（SIP_TRUNK_ADDRESS 与 SIP_INBOUND_ALLOWED_ADDRESSES）全空时
-# 整体跳过：本地无 livekit-sip 也能起 worker，dashscope 路径不依赖 SIP。
-SIP_PROVISION_ENABLED = _bool("SIP_PROVISION_ENABLED", True)
-# 周期自检间隔（秒）：对象被误删/漂移后自动纠偏，保证来电可落房间；下限 30s 防误配打爆 LiveKit。
-SIP_PROVISION_INTERVAL = _float("SIP_PROVISION_INTERVAL", 300.0)
-
-# Asterisk（livekit-sip 对端）地址与 SIP 认证：inbound 放行来源、outbound 出局网关共用。
-SIP_TRUNK_ADDRESS = os.getenv("SIP_TRUNK_ADDRESS", "")  # 如 192.168.1.120:5060
-SIP_AUTH_USERNAME = os.getenv("SIP_AUTH_USERNAME", "")
-SIP_AUTH_PASSWORD = os.getenv("SIP_AUTH_PASSWORD", "")
-
-# inbound trunk（Asterisk → livekit-sip 入局；callee dispatch 绑定它）。
-SIP_INBOUND_NAME = os.getenv("SIP_INBOUND_NAME", "asterisk-inbound")
-SIP_INBOUND_NUMBERS = _csv("SIP_INBOUND_NUMBERS")  # 受控被叫号码，空=不限
-# 放行来源：空则回退 SIP_TRUNK_ADDRESS 主机段；两者皆空时整体跳过注册（绝不建放行任意外部的 trunk）。
-SIP_INBOUND_ALLOWED_ADDRESSES = _csv("SIP_INBOUND_ALLOWED_ADDRESSES")
-SIP_INBOUND_ALLOWED_NUMBERS = _csv("SIP_INBOUND_ALLOWED_NUMBERS")  # 空=不限
-
-# outbound trunk（livekit-sip → Asterisk 出局回 PSTN）：SIP_OUTBOUND_ADDRESS 留空则不建。
-SIP_OUTBOUND_NAME = os.getenv("SIP_OUTBOUND_NAME", "asterisk-outbound")
-SIP_OUTBOUND_ADDRESS = os.getenv("SIP_OUTBOUND_ADDRESS", "")  # 空=跳过 outbound
-SIP_OUTBOUND_NUMBERS = _csv("SIP_OUTBOUND_NUMBERS")
-SIP_OUTBOUND_TRANSPORT = os.getenv("SIP_OUTBOUND_TRANSPORT", "udp")
-
-# callee dispatch（room_prefix=""、randomize=false；To 用户部分==Java 创建的 roomName）。
-SIP_DISPATCH_NAME = os.getenv("SIP_DISPATCH_NAME", "smartcall-callee")
-SIP_DISPATCH_ROOM_PREFIX = os.getenv("SIP_DISPATCH_ROOM_PREFIX", "")
-SIP_DISPATCH_RANDOMIZE = _bool("SIP_DISPATCH_RANDOMIZE", False)
+# Asterisk 可访问的本实例地址，随 AudioSocket 动态端口上报给 Java。
+AUDIOSOCKET_ADVERTISE_HOST = os.getenv("AUDIOSOCKET_ADVERTISE_HOST", "127.0.0.1").strip()
+# 每通电话只从本实例的 TCP 端口范围内分配监听端口。
+_port_range_setting = os.getenv("AUDIOSOCKET_PORT_RANGE", "40000-40199")
+try:
+    _port_start, _port_end = map(int, _port_range_setting.split("-"))
+    if not 1 <= _port_start <= _port_end <= 65535:
+        raise ValueError
+except ValueError:
+    raise ValueError("AUDIOSOCKET_PORT_RANGE must be START-END with 1 <= START <= END <= 65535") from None
+AUDIOSOCKET_PORT_RANGE = range(_port_start, _port_end + 1)
 
 # ----- STT 预飞抢跑（apps/stt/preflight.py）-----
 # 开启后用稳定的 ASR 中间结果在最终转写到达前抢先启动 LLM/TTS，正文一致才采纳。

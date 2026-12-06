@@ -102,15 +102,16 @@ class Prepared(Envelope):
     snapshotId: Identifier
     roomSid: Identifier
     agentIdentity: Identifier
+    audioSocketUuid: Identifier
+    audioSocketHost: Annotated[str, Field(pattern=r"^[A-Za-z0-9][A-Za-z0-9.-]{0,252}$")]
+    audioSocketPort: Annotated[int, Field(gt=0, le=65535)]
 
 
 class MediaReady(Envelope):
     type: Literal["session.media_ready"]
     snapshotId: Identifier
     roomSid: Identifier
-    participantIdentity: Identifier
-    inputTrackSid: Identifier
-    outputTrackSid: Identifier
+    audioSocketUuid: Identifier
 
 
 class SessionAck(Envelope):

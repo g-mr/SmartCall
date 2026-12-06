@@ -258,6 +258,16 @@ class PreemptiveConfig(ContractModel):
         return self
 
 
+class SpeakerGateConfig(ContractModel):
+    enabled: bool = True
+    threshold: Annotated[float, Field(gt=0, lt=1)] = 0.52
+    window_ms: Literal[1000] = 1000
+    enroll_min_ms: Annotated[int, Field(ge=1000, le=3000)] = 1000
+    enroll_quality_cos: Annotated[float, Field(gt=0, lt=1)] = 0.55
+    unlock_cos: Annotated[float, Field(gt=0, lt=1)] = 0.45
+    unlock_count: PositiveInt = 3
+
+
 class RuntimeConfig(ContractModel):
     idle: IdleConfig
     vad: VadConfig
@@ -267,6 +277,7 @@ class RuntimeConfig(ContractModel):
     text_processing: TextProcessingConfig
     greeting_timing: GreetingTimingConfig
     preemptive: PreemptiveConfig
+    speaker_gate: SpeakerGateConfig = SpeakerGateConfig()
 
 
 class FunctionDefinition(ContractModel):

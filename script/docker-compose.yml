@@ -12,9 +12,10 @@ services:
     environment:
       # 值取自同目录 .env，Redis 和访问它的服务使用同一密码。
       REDIS_PASSWORD: ${REDIS_PASSWORD:?REDIS_PASSWORD is required - copy .env.example to .env}
-    command: ["sh", "-c", "exec redis-server --save 60 1 --loglevel warning --requirepass \"$$REDIS_PASSWORD\""]
+    # exec 保证 redis-server 仍为 PID 1，可收到 SIGTERM 正常落盘 RDB
+    command: [ "sh", "-c", "exec redis-server --save 60 1 --loglevel warning --requirepass \"$$REDIS_PASSWORD\"" ]
     healthcheck:
-      test: ["CMD-SHELL", "redis-cli --no-auth-warning -a \"$$REDIS_PASSWORD\" ping | grep -q PONG"]
+      test: [ "CMD-SHELL", "redis-cli --no-auth-warning -a \"$$REDIS_PASSWORD\" ping | grep -q PONG" ]
       interval: 5s
       timeout: 3s
       retries: 10
@@ -81,41 +82,8 @@ services:
       smart_net:
         ipv4_address: 172.20.0.90
 
-  livekit-sip:
-    image: livekit/sip:v1.9.0
-    container_name: livekit-sip
-    extra_hosts:
-      - "host.docker.internal:host-gateway"
-    environment:
-      SIP_CONFIG_BODY: |
-        api_key: '${LIVEKIT_API_KEY:?LIVEKIT_API_KEY is required in .env}'
-        api_secret: '${LIVEKIT_API_SECRET:?LIVEKIT_API_SECRET is required in .env}'
-        ws_url: ws://livekit:7880
-        redis:
-          address: redis:6379
-          password: '${REDIS_PASSWORD:?REDIS_PASSWORD is required in .env}'
-          db: 2
-        sip_port: 5070
-        rtp_port: 20001-20200
-        use_external_ip: false
-        logging:
-          level: info
-    # Asterisk 通过 smart_net 接入，无需将 LiveKit SIP 发布到宿主机。
-    ports:
-     - "5070:5070"
-     - "5070:5070/udp"
-     - "20001-20200:20001-20200/udp"
-    depends_on:
-      redis:
-        condition: service_healthy
-      livekit:
-        condition: service_healthy
-    restart: unless-stopped
-    networks:
-      - smart_net
-
   smart-agent:
-    image: smart/smart-agent:2.0.0
+    image: smart/smart-agent:2.1.0
     container_name: smart-agent
     env_file:
       - .env
@@ -125,7 +93,6 @@ services:
       - ./logs/agent/:/app_root/logs/
     depends_on:
       - livekit
-      - livekit-sip
       - smart-call
     restart: unless-stopped
     command: [ "python", "-m", "apps.agent", "start" ]
@@ -134,7 +101,7 @@ services:
         ipv4_address: 172.20.0.93
 
   smart-call:
-    image: smart/smart-demo:2.0.0
+    image: smart/smart-demo:2.1.0
     container_name: smart-call
     restart: unless-stopped
     env_file:

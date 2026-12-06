@@ -14,7 +14,7 @@ import lombok.extern.slf4j.Slf4j;
  * <p>
  * 与 DashScope「厂商 SDK 直连」不同：customize 的模型管线在 smart-voice-agent（Python），Java 侧只做<b>控制面 owner</b>——
  * 经 {@link LiveKitClient} 建房派发、{@link CustomizeWsBinder} 绑定 holder、下发 {@code session.hello} 快照、
- * 桥接 turn-gating 授权决策；音频不经 JVM（电话↔Asterisk↔livekit-sip↔LiveKit↔smart-voice-agent，§6.1 L365）。
+ * 桥接 turn-gating 授权决策。Python 通过 AudioSocket 与 Asterisk 直接交换电话音频。
  * <p>
  * 以精确 provider 注册（{@code RealtimeModelAdapterFactory} 按 provider 不区分大小写匹配 + {@link #supports} 恒真），
  * 不抢占 DashScope；持有 L1-L4 制品 bean 与拨号器注册表，{@link #createSession} 组装 owner 会话。

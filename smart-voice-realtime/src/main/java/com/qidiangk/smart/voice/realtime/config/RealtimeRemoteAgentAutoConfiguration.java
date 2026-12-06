@@ -4,7 +4,6 @@ import com.qidiangk.smart.voice.realtime.remoteagent.*;
 import com.qidiangk.smart.voice.realtime.remoteagent.ws.CustomizeWsBinder;
 import com.qidiangk.smart.voice.realtime.relay.*;
 import com.qidiangk.smart.voice.realtime.integration.livekit.*;
-import com.qidiangk.smart.voice.realtime.integration.asterisk.AsteriskBridgeProperties;
 import com.qidiangk.smart.voice.realtime.routing.RealtimeNodeIdentity;
 import org.springframework.boot.autoconfigure.AutoConfiguration;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnMissingBean;
@@ -39,8 +38,8 @@ public class RealtimeRemoteAgentAutoConfiguration {
         return new CustomizeRealtimeAdapter(binder, livekit, assembler, identity, registry);
     }
     @Bean @ConditionalOnMissingBean
-    RemoteAgentRuntime remoteAgentRuntime(LiveKitProperties properties, LiveKitClient livekit,
-            CustomizeWsBinder binder, CustomizeRoomDialerRegistry registry, AsteriskBridgeProperties bridge) {
-        return new RemoteAgentRuntime(properties, livekit, binder, registry, bridge);
+    RemoteAgentRuntime remoteAgentRuntime(LiveKitClient livekit,
+            CustomizeWsBinder binder, CustomizeRoomDialerRegistry registry) {
+        return new RemoteAgentRuntime(livekit, binder, registry);
     }
 }

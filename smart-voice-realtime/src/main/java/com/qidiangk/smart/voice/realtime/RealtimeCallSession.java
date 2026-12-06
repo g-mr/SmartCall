@@ -1,6 +1,7 @@
 package com.qidiangk.smart.voice.realtime;
 
 import cn.hutool.core.thread.ThreadUtil;
+import com.qidiangk.smart.voice.realtime.remoteagent.CustomizeRealtimeSession;
 import com.qidiangk.smart.voice.realtime.SessionEvent.BotAudio;
 import com.qidiangk.smart.voice.realtime.SessionEvent.BotAudioDone;
 import com.qidiangk.smart.voice.realtime.SessionEvent.BotTranscript;
@@ -38,9 +39,12 @@ import com.qidiangk.smart.voice.realtime.intercept.RealtimeSpeaker;
 import com.qidiangk.smart.voice.realtime.intercept.RealtimeTurnInterceptor;
 import com.qidiangk.smart.voice.realtime.intercept.TurnContext;
 import com.qidiangk.smart.voice.realtime.media.RealtimeMedia;
+import com.qidiangk.smart.voice.realtime.media.SpeakerGate;
+import com.qidiangk.smart.voice.realtime.media.VoxLockExtractor;
 import com.qidiangk.smart.voice.realtime.record.RealtimeCallRecorder;
 import com.qidiangk.smart.voice.realtime.record.RealtimeCallRecorder.*;
 import com.qidiangk.smart.voice.realtime.model.ExecutionMode;
+import com.qidiangk.smart.voice.realtime.model.GatedRealtimeModel;
 import com.qidiangk.smart.voice.realtime.model.RealtimeModelAdapter;
 import com.qidiangk.smart.voice.realtime.model.PreparedModelListener;
 import com.qidiangk.smart.voice.realtime.model.RealtimeModelSession;
@@ -55,10 +59,12 @@ import com.qidiangk.smart.voice.asterisk.agi.fastagi.support.AgiHangupController
 import top.jpower.core.util.utils.Fc;
 
 import java.io.ByteArrayOutputStream;
+import java.nio.file.Path;
 import java.util.Comparator;
 import java.util.List;
 import java.util.Map;
 import java.util.concurrent.BlockingQueue;
+import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import java.util.concurrent.LinkedBlockingQueue;
@@ -112,6 +118,10 @@ public class RealtimeCallSession implements RealtimeSessionListener, RealtimeSpe
 
     /** 电话输入统一为 8k，插件只声明模型格式；有状态转换器由本通电话独占。 */
     private volatile com.qidiangk.smart.voice.asterisk.media.PcmResampler inputResampler;
+    private final Path speakerModels;
+    private volatile SpeakerGate speakerGate;
+    private volatile VoxLockExtractor voxLockExtractor;
+    private volatile boolean gatedModelInputReady;
     private final java.util.concurrent.CompletableFuture<Void> termination = new java.util.concurrent.CompletableFuture<>();
     private record ManagedTransfer(TransferRequest request,
             java.util.concurrent.CompletableFuture<TransferOutcome> result) {}
@@ -161,7 +171,8 @@ public class RealtimeCallSession implements RealtimeSessionListener, RealtimeSpe
     /** 关键字拦截待取消标记：转写早于 response.created 到达时置位，响应到达即取消 */
     private boolean pendingIntercept;
     /** 模型是否正在生成响应（response.created → response.done） */
-    private boolean responseGenerating;
+    private volatile boolean responseGenerating;
+	private volatile boolean speakerResponsePending;
     /** 用户是否正在说话（speech_started → speech_stopped） */
     private boolean userSpeaking;
     /** 接通后用户是否已先开口（开场仲裁：先说则不强行播报开场语） */
@@ -170,7 +181,7 @@ public class RealtimeCallSession implements RealtimeSessionListener, RealtimeSpe
      * 下一轮 response.created 是否由系统/技能播报（speakText/speakInstruction）注入。
      * 该类响应非真实对话轮次，其 response.done 跳过 afterTurn（beforeTurn 亦跳过）。
      */
-    private boolean systemSpeechArmed;
+	private volatile boolean systemSpeechArmed;
     /** 当前正在生成的响应是否为系统/技能播报轮次（created 时自 systemSpeechArmed 转入，done 后复位） */
     private boolean currentResponseSystemDriven;
 
@@ -236,11 +247,19 @@ public class RealtimeCallSession implements RealtimeSessionListener, RealtimeSpe
     private Runnable pendingQueuedSpeak;
 
     public RealtimeCallSession(RealtimeModelAdapter adapter, RealtimeSessionConfig config, AgiSupport support,
+                               RealtimeMedia pipeline, List<RealtimeTurnInterceptor> interceptors,
+                               List<FunctionCallHandler> functionHandlers, Map<String, Object> sessionVars,
+                               AgiHangupController hangupController, RealtimeCallRecorder recorder) {
+        this(adapter, config, support, pipeline, interceptors, functionHandlers, sessionVars, hangupController,
+                recorder, Path.of("/models"));
+    }
+
+    public RealtimeCallSession(RealtimeModelAdapter adapter, RealtimeSessionConfig config, AgiSupport support,
                                RealtimeMedia pipeline,
                                List<RealtimeTurnInterceptor> interceptors,
                                List<FunctionCallHandler> functionHandlers,
                                Map<String, Object> sessionVars,
-                               AgiHangupController hangupController, RealtimeCallRecorder recorder) {
+                               AgiHangupController hangupController, RealtimeCallRecorder recorder, Path speakerModels) {
         this.adapter = adapter;
         this.config = config.copy();
         // 注入稳定会话标识（跨 generation 不变）：customize 控制面以 config.getSessionId() 为逻辑键
@@ -249,6 +268,7 @@ public class RealtimeCallSession implements RealtimeSessionListener, RealtimeSpe
         this.config.setSessionId(this.sessionId);
         this.support = support;
         this.pipeline = pipeline;
+        this.speakerModels = speakerModels;
         this.hangupController = java.util.Objects.requireNonNull(hangupController);
         this.recorder = java.util.Objects.requireNonNull(recorder);
         this.channelName = support.channel().getName();
@@ -322,9 +342,10 @@ public class RealtimeCallSession implements RealtimeSessionListener, RealtimeSpe
             }
         } else if (e instanceof ResponseDone d) {
             if (matchesResponse(d.responseId())) { handleResponseDone(d.truncated()); }
-        } else if (e instanceof UserSpeechStarted) {
-            handleUserSpeechStarted();
+        } else if (e instanceof UserSpeechStarted speech) {
+            handleUserSpeechStarted(speech.audioStartMs());
         } else if (e instanceof UserSpeechStopped) {
+			speakerResponsePending = true;
             userSpeaking = false;
             lastActivityAt = System.currentTimeMillis();
         } else if (e instanceof UserTranscript t) {
@@ -333,6 +354,8 @@ public class RealtimeCallSession implements RealtimeSessionListener, RealtimeSpe
             handleUserFinal(f.reqId(), f.utteranceId(), f.text());
         } else if (e instanceof SessionConfigured c) {
             log.debug("[Realtime] 会话配置已生效, 服务端输出采样率={}, channel={}", c.outputSampleRate(), channelName);
+        } else if (e instanceof SessionEvent.ModelEventsHandled processed) {
+            processed.action().run();
         } else if (e instanceof FunctionCall f) {
             handleFunctionCall(f.request());
         } else if (e instanceof ModelError err) {
@@ -416,11 +439,31 @@ public class RealtimeCallSession implements RealtimeSessionListener, RealtimeSpe
         config.setGeneration((int) currentGeneration);
         PreparedModelListener listener = new PreparedModelListener(e -> post(currentGeneration, e));
         RealtimeModelSession created = null;
+        SpeakerGate preparedGate = null;
         try {
             created = adapter.createSession(config, listener);
+			if (config.effectiveExecutionMode() == ExecutionMode.JAVA_REALTIME) {
+                var resampler = inputResampler;
+				RealtimeModelSession session = created;
+				GatedRealtimeModel transport = session instanceof GatedRealtimeModel gated ? gated : null;
+				GatedRealtimeModel coordinated = transport != null && transport.supportsSpeakerGate() ? transport : null;
+				java.util.function.BooleanSupplier gatePlaying = () -> responseGenerating || pipeline.isBotAudioPlaying()
+						|| (coordinated == null && (systemSpeechArmed || (transport == null && speakerResponsePending)));
+				// 防旁人打断：VoxLock 目标说话人提取置于门控上游（模型无关，全模型族覆盖）
+				VoxLockExtractor extractor = new VoxLockExtractor(speakerModels, gatePlaying);
+				preparedGate = SpeakerGate.open(speakerModels, config, session, coordinated != null,
+						gatePlaying,
+						token -> interruptVerifiedSpeaker(session, coordinated, currentGeneration, token),
+                        pcm -> resampler == null ? pcm : resampler.process(pcm, 0, pcm.length),
+                        pipeline::archiveUserAudio,
+						reason -> submitOwner(() -> handleGateFailure(session, currentGeneration, reason)));
+				if (preparedGate != null) { voxLockExtractor = extractor; } else { extractor.close(); }
+				if (transport != null) { transport.setSpeakerGateEnabled(preparedGate != null && preparedGate.effective()); }
+            }
             synchronized (this) {
                 if (isOver()) { throw new IllegalStateException("会话已结束"); }
                 bindModelSession(java.util.Objects.requireNonNull(created, "模型适配器返回空会话"));
+                speakerGate = preparedGate;
                 modelListener = listener;
             }
             SessionEvent readyEvent = null;
@@ -433,8 +476,13 @@ public class RealtimeCallSession implements RealtimeSessionListener, RealtimeSpe
                 if (outcome != null) { readyEvent = new Resumed(created, outcome); }
             }
             if (isOver() || support.isHangup()) { throw new IllegalStateException("建连期间通话已结束"); }
+            gatedModelInputReady = true;
             listener.activate(readyEvent);
         } catch (Exception failure) {
+            if (preparedGate != null) { preparedGate.close(); }
+            if (voxLockExtractor != null) { voxLockExtractor.close(); voxLockExtractor = null; }
+            speakerGate = null;
+            gatedModelInputReady = false;
             listener.close();
             synchronized (this) {
                 if (modelSession == created) { modelSession = null; modelListener = null; }
@@ -470,8 +518,7 @@ public class RealtimeCallSession implements RealtimeSessionListener, RealtimeSpe
     }
 
     /**
-     * 通道用户音频回调（8kHz 16位单声道 PCM）：<b>唯一在媒体读取线程执行的高频路径</b>。
-     * 只读阶段与模型会话快照、只调用线程安全的管道，不写任何控制面状态，因此无需排队、不引入延迟。
+     * 通道用户音频回调（8kHz 16位单声道 PCM）。支持本地门控的会话在独立线程按帧处理与发送。
      */
     public void onUserAudio(byte[] pcm) {
         SessionPhase current = phase.get();
@@ -481,6 +528,14 @@ public class RealtimeCallSession implements RealtimeSessionListener, RealtimeSpe
         // 单次快照读，避免多次读 volatile modelSession 途中被置 null 导致 NPE
         RealtimeModelSession session = modelSession;
         if (current == SessionPhase.CONVERSING && phase.get() == current && Fc.notNull(session) && !session.isClosed()) {
+            SpeakerGate gate = speakerGate;
+            if (gate != null) {
+                if (gatedModelInputReady) {
+                    VoxLockExtractor extractor = voxLockExtractor;
+                    gate.offer(extractor != null ? extractor.process(pcm) : pcm);
+                }
+                return;
+            }
             var resampler = inputResampler;
             if (resampler == null) { session.appendAudio(pcm); }
             else {
@@ -488,6 +543,55 @@ public class RealtimeCallSession implements RealtimeSessionListener, RealtimeSpe
             }
         }
         pipeline.archiveUserAudio(pcm);
+    }
+
+	private CompletableFuture<Boolean> interruptVerifiedSpeaker(RealtimeModelSession model, GatedRealtimeModel coordinated,
+																long gateGeneration, long token) {
+        var result = new CompletableFuture<Boolean>();
+        submitOwner(() -> {
+            if (generation != gateGeneration || model != modelSession || phase.get() != SessionPhase.CONVERSING) {
+                result.complete(false);
+                return;
+            }
+			if (coordinated == null && result.isDone()) { return; }
+			boolean pending = model instanceof GatedRealtimeModel transport
+					? transport.hasPendingGeneration() : speakerResponsePending;
+			boolean active = responseGenerating || pipeline.isBotAudioPlaying() || pending
+					|| (coordinated == null && systemSpeechArmed);
+			if (active && (coordinated == null || token == coordinated.responseToken())) {
+                revokeScope();
+                discardPreviousTurnPlayback();
+                interrupted = true;
+                turnContext.setInterrupted(true);
+                pipeline.interrupt();
+            }
+			if (coordinated == null) {
+				// 同一会话先发送取消，再由门控线程补送已确认的音频。
+				if (active) {
+					try {
+						model.cancelResponse();
+					} catch (RuntimeException failure) {
+						log.warn("[Realtime] 模型取消未发送，继续补送已确认的主叫音频, channel={}", channelName, failure);
+					}
+				}
+				result.complete(true);
+				return;
+			}
+			coordinated.cancelForSpeakerGate(token).whenComplete((accepted, failure) -> {
+                if (failure == null) { result.complete(accepted); }
+                else { result.completeExceptionally(failure); }
+            });
+        });
+        return result.completeOnTimeout(false, 500, TimeUnit.MILLISECONDS);
+    }
+
+	private void handleGateFailure(RealtimeModelSession model, long gateGeneration, String reason) {
+        if (generation != gateGeneration || model != modelSession || phase.get() == SessionPhase.RECONNECTING) { return; }
+        log.error("[Realtime] Speaker gate transport failed, sessionId={}, reason={}", sessionId, reason);
+        SpeakerGate gate = speakerGate;
+        if (gate != null) { gate.close(); }
+		if (model instanceof GatedRealtimeModel transport) { transport.abortTransport(); }
+        if (!requestModelReconnect(reason)) { handleTermination("speaker_gate", reason); }
     }
 
     /**
@@ -791,12 +895,18 @@ public class RealtimeCallSession implements RealtimeSessionListener, RealtimeSpe
 
     // ─────────────────────────── 控制线程：轮次事件处理 ───────────────────────────
 
-    private void handleUserSpeechStarted() {
+    private void handleUserSpeechStarted(long audioStartMs) {
         userSpokeFirst = true;
         userSpeaking = true;
         lastActivityAt = System.currentTimeMillis();
-        if (config.effectiveExecutionMode() == ExecutionMode.PYTHON_AGENT) {
-            // ASR 的开口信号只更新活动状态。LiveKit 负责暂停、确认打断和误打断恢复。
+        SpeakerGate gate = speakerGate;
+        if (config.effectiveExecutionMode() == ExecutionMode.PYTHON_AGENT || (gate != null && gate.effective())) {
+            // 开口通知只更新活动状态，停播由本通门控确认。
+            if (gate != null && gate.isDirectAt(audioStartMs)
+                    && !responseGenerating && !pipeline.isBotAudioPlaying()) {
+                revokeScope();
+                discardPreviousTurnPlayback();
+            }
             return;
         }
         revokeScope();
@@ -967,6 +1077,7 @@ public class RealtimeCallSession implements RealtimeSessionListener, RealtimeSpe
             emitResponseAccepted(reqId, responseId, false, turnContext.getTurnSeq().get(), "discard", "intercepted");
             return;
         }
+		speakerResponsePending = false;
         responseSeq++;
         receivedBytes = 0;
         playedSnapshot = pipeline.getPlayedBytes();
@@ -1048,6 +1159,7 @@ public class RealtimeCallSession implements RealtimeSessionListener, RealtimeSpe
 
     private void handleResponseDone(boolean truncated) {
         boolean finishedSystemSpeech = currentResponseSystemDriven;
+		speakerResponsePending = false;
         responseGenerating = false;
         currentResponseId = null;
         lastActivityAt = System.currentTimeMillis();
@@ -1144,7 +1256,7 @@ public class RealtimeCallSession implements RealtimeSessionListener, RealtimeSpe
     /** AGI 线程只更换模型会话，原 AudioSocket、播放器和音频监听继续使用。 */
     boolean reconnectModel() {
         if (phase.get() != SessionPhase.RECONNECTING || support.isHangup()) { return false; }
-        closeModel();
+        closeModel(true);
         if (isOver() || support.isHangup() || Thread.currentThread().isInterrupted()) { return false; }
         try {
             pipeline.drainUserAudio();
@@ -1299,7 +1411,15 @@ public class RealtimeCallSession implements RealtimeSessionListener, RealtimeSpe
         stopTicker();
         try {
             pipeline.suspend();
+            if (modelSession instanceof CustomizeRealtimeSession remote && !remote.suspendForTransfer()) {
+                requestTerminalHangup();
+                return;
+            }
             closeModel();
+        } catch (InterruptedException e) {
+            Thread.currentThread().interrupt();
+            requestTerminalHangup();
+            return;
         } catch (RuntimeException e) {
             forceHangup();
             return;
@@ -1407,6 +1527,7 @@ public class RealtimeCallSession implements RealtimeSessionListener, RealtimeSpe
     private void resetTurnState() {
         interrupted = false;
         pendingIntercept = false;
+		speakerResponsePending = false;
         responseGenerating = false;
         userSpeaking = false;
         botAudio = null;
@@ -1557,6 +1678,7 @@ public class RealtimeCallSession implements RealtimeSessionListener, RealtimeSpe
             log.warn("[Realtime] 模型会话不可用, 跳过模型主动开场, channel={}", channelName);
             return;
         }
+		speakerResponsePending = true;
         try { session.startConversation(); }
         catch (UnsupportedOperationException unsupported) {
             log.debug("[Realtime] 模型未提供主动开场，等待用户发言, channel={}", channelName);
@@ -1762,7 +1884,9 @@ public class RealtimeCallSession implements RealtimeSessionListener, RealtimeSpe
     }
 
     /** 关闭并清空模型会话（快照后置 null，避免并发读旧引用） */
-    private void closeModel() {
+    private void closeModel() { closeModel(false); }
+
+    private void closeModel(boolean abort) {
         RealtimeModelSession session;
         PreparedModelListener listener;
         synchronized (this) {
@@ -1771,8 +1895,16 @@ public class RealtimeCallSession implements RealtimeSessionListener, RealtimeSpe
             session = modelSession;
             modelSession = null;
         }
+        SpeakerGate gate = speakerGate;
+        speakerGate = null;
+        VoxLockExtractor extractor = voxLockExtractor;
+        voxLockExtractor = null;
+        gatedModelInputReady = false;
+        if (extractor != null) { extractor.close(); }
+        if (gate != null) { gate.close(); }
         if (listener != null) { listener.close(); }
         if (session != null) {
+            if (abort && session instanceof GatedRealtimeModel gated) { gated.abortTransport(); }
             java.util.concurrent.Future<?> closing = null;
             boolean interruptedOnEntry = Thread.interrupted();
             try {
@@ -1799,6 +1931,18 @@ public class RealtimeCallSession implements RealtimeSessionListener, RealtimeSpe
     private void hangupNow() {
         // 先登记带外请求再唤醒 AGI；资源释放统一由 Runner 收尾，避免关闭回调抢先退出。
         try { hangupController.request(); } finally { signals.offer(SessionSignal.OVER); }
+    }
+
+    public void armRemoteMediaDeadline() {
+        if (modelSession instanceof CustomizeRealtimeSession remote) {
+            remote.armMediaDeadline(this::requestTerminalHangup);
+        }
+    }
+
+    public void remoteMediaClosed() {
+        if (modelSession instanceof CustomizeRealtimeSession remote) {
+            remote.mediaClosedForTransfer();
+        }
     }
 
     /** Runner 的所有退出路径统一登记挂机，包括准备失败及无恢复转接。 */

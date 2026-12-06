@@ -53,6 +53,25 @@ public class SessionSnapshot {
         @JsonProperty("greeting_timing")
         private GreetingTimingConfig greetingTiming;
         private PreemptiveConfig preemptive;
+        @JsonProperty("speaker_gate")
+        private SpeakerGateConfig speakerGate;
+    }
+
+    @Data
+    @Accessors(chain = true)
+    public static class SpeakerGateConfig {
+        private boolean enabled = true;
+        private double threshold = 0.52;
+        @JsonProperty("window_ms")
+        private int windowMs = 1000;
+        @JsonProperty("enroll_min_ms")
+        private int enrollMinMs = 1000;
+        @JsonProperty("enroll_quality_cos")
+        private double enrollQualityCos = 0.55;
+        @JsonProperty("unlock_cos")
+        private double unlockCos = 0.45;
+        @JsonProperty("unlock_count")
+        private int unlockCount = 3;
     }
 
     @Data

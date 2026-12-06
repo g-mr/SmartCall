@@ -19,7 +19,7 @@ public class RemoteAgentContext implements CustomizeRoomDialer {
     private static final long RETENTION_WINDOW_MS = 300_000L;
 
     private final RoomBridge bridge;
-    /** §7 转人工只拆 SIP peer leg／终结释放房间与派发（ Twirp 服务端 API，无 Java SDK）。 */
+    /** 终结时通过 Twirp API 释放房间与派发。 */
     private final LiveKitClient livekit;
     /** §7 终结释放时解绑 holder 连接、注销 owner（中继生命周期唯一收口）。 */
     private final CustomizeWsBinder binder;
@@ -30,13 +30,14 @@ public class RemoteAgentContext implements CustomizeRoomDialer {
 
     // ── 跨代次房间上下文（AGI 线程 connect 写、WS 中继线程 prepared/media_ready 写、AGI 线程恢复读；volatile 仅保证可见性） ──
     private volatile String sessionId;
-    /** 会话建房后公布的 LiveKit 房间名（Dial 目标／RemoveParticipant／DeleteRoom 依据）。 */
+    /** 会话建房后公布的 LiveKit 房间名，用于健康检查和释放。 */
     private volatile String roomName;
     private volatile String roomSid;
     private volatile String dispatchId;
     private volatile String agentIdentity;
-    /** 已绑定的 SIP peer 身份：转人工只拆这一条 leg（§7.2 L466，身份不明绝不猜测）。 */
-    private volatile String participantIdentity;
+    private volatile MediaAddress media;
+
+    private record MediaAddress(String uuid, String host, int port) {}
 
     // ── 转接／释放态（控制线程 suspend、AGI 线程 resume/release 跨线程，CAS 保证幂等与互斥） ──
     private final AtomicBoolean transferring = new AtomicBoolean(false);
@@ -79,17 +80,15 @@ public class RemoteAgentContext implements CustomizeRoomDialer {
     }
 
     @Override
-    public void bindParticipant(String participantIdentity, String inputTrackSid, String outputTrackSid) {
-        // 只在新值非空时覆盖：本代 SIP peer 身份由 session.media_ready 唯一权威登记，
-        // 空值不得把已登记身份抹掉（否则转人工时误入「身份不明」分支、拆不掉阻塞 Dial）。
-        if (Fc.isNotBlank(participantIdentity)) {
-            this.participantIdentity = participantIdentity;
-        }
+    public void attachMedia(String uuid, String host, int port) {
+        media = new MediaAddress(uuid, host, port);
     }
 
     @Override
     public RoomContext roomContext() {
-        return new RoomContext(roomName, roomSid, dispatchId, agentIdentity, participantIdentity);
+        MediaAddress address = media;
+        return new RoomContext(roomName, roomSid, dispatchId, agentIdentity,
+                address == null ? null : address.uuid());
     }
 
     @Override
@@ -118,38 +117,15 @@ public class RemoteAgentContext implements CustomizeRoomDialer {
     }
 
     @Override
-    public void bridge() throws Exception {
-        if (Fc.isBlank(roomName)) { throw new IllegalStateException("桥接前未绑定房间名"); }
-        bridge.bridge(roomName);
+    public int bridge() throws Exception {
+        MediaAddress address = Objects.requireNonNull(media, "AudioSocket 未就绪");
+        return bridge.bridge(address.uuid(), address.host(), address.port());
     }
 
     @Override
     public void suspendForTransfer() {
-        // 先置转接态并记暂停时刻：会话 close() 据此保留房间、hasRoom() 据此判定保留窗口
         transferring.set(true);
         suspendedAt = System.currentTimeMillis();
-        String room = this.roomName;
-        String peer = this.participantIdentity;
-        if (Fc.isBlank(room) || Fc.isBlank(peer)) {
-            // §7.2 L466：peer 身份不明时停止操作，禁止猜测通道。仅标记转接态；阻塞 Dial 由 caller 挂机/收尾自然收敛。
-            log.warn("[CustomizeDialer] 转人工但 SIP peer 身份不明，跳过 RemoveParticipant(不猜测通道): room={} peer={}", room, peer);
-            return;
-        }
-        try {
-            // 只终止已登记的 SIP peer leg（保留 caller/AGI/房间/agent）：LiveKit 拆腿→livekit-sip BYE→Asterisk，
-            // 阻塞 Dial(...,g) 随之返回，AGI 主循环取出 TRANSFER 信号执行人工 Queue/Dial（§7.2 step4-5）。
-            livekit.removeParticipant(room, peer);
-            // 该 leg 已终止、身份即刻失效，必须清空：回切后新腿的身份由新代次的 session.media_ready
-            // 重新登记（§7.1 L455「重新 Dial，绑定新 SIP participant」）。若残留，一旦新身份没等到，
-            // 下一次转人工就会对已删除的 participant 假装操作，而非走 §7.2 L466 的「身份不明即停止、
-            // 禁止猜测通道」诚实分支。
-            this.participantIdentity = null;
-            log.info("[CustomizeDialer] 转人工：已移除 SIP peer leg(保留房间/agent): room={} peer={}", room, peer);
-        } catch (RuntimeException e) {
-            // RemoveParticipant 失败不阻断转接：Dial 仍会因 caller 侧收敛返回，房间由终结 release/保留窗口兜底。
-            // 此时 leg 可能仍在册，故**保留**身份供 §7.4 L490 的重试按已确认 participant 再次拆腿。
-            log.warn("[CustomizeDialer] RemoveParticipant 异常(转接继续): room={} peer={} err={}", room, peer, e.toString());
-        }
     }
 
     @Override
@@ -206,7 +182,7 @@ public class RemoteAgentContext implements CustomizeRoomDialer {
         this.roomSid = null;
         this.dispatchId = null;
         this.agentIdentity = null;
-        this.participantIdentity = null;
+        this.media = null;
         log.info("[CustomizeDialer] 已释放 customize 通话资源: session={} room={} dispatch={}", sid, room, disp);
     }
 }

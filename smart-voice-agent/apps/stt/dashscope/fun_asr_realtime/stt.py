@@ -131,6 +131,7 @@ class FunASRStream(stt.RecognizeStream):
         super().__init__(stt=stt, conn_options=conn_options, sample_rate=stt._sample_rate)
         self._stt: FunASRSTT = stt
         self._speaking = False
+        self._samples_sent = 0
 
     async def _run(self) -> None:
         task_id = uuid.uuid4().hex
@@ -204,12 +205,15 @@ class FunASRStream(stt.RecognizeStream):
         logger.info("【ASR】Fun-ASR 已就绪 task=%s max_sentence_silence=%s",
                     task_id, self._stt._max_sentence_silence)
         self._stt._ready.set()
+        self._speaking = False
 
         # 2) forward mic audio as it arrives; finish-task once input ends.
+        offset_ms = self._samples_sent * 1000 / self._stt._sample_rate
         async def _send_audio() -> None:
             async for data in self._input_ch:
                 if isinstance(data, rtc.AudioFrame):
                     await ws.send(data.data.tobytes())
+                    self._samples_sent += data.samples_per_channel
                 # flush sentinels are no-ops: the cloud task segments speech
                 # itself and the session keeps one task for its whole life.
             await ws.send(
@@ -236,7 +240,7 @@ class FunASRStream(stt.RecognizeStream):
                 header = data.get("header", {})
                 event = header.get("event")
                 if event == "result-generated":
-                    self._on_result(task_id, data.get("payload", {}))
+                    self._on_result(task_id, data.get("payload", {}), offset_ms)
                 elif event == "task-finished":
                     break
                 elif event == "task-failed":
@@ -257,29 +261,32 @@ class FunASRStream(stt.RecognizeStream):
             return STTFreeQuotaError(message)
         return APIError(message)
 
-    def _on_result(self, task_id: str, payload: dict) -> None:
+    def _on_result(self, task_id: str, payload: dict, offset_ms: float = 0) -> None:
         sentence = payload.get("output", {}).get("sentence") or {}
         if sentence.get("heartbeat"):
             return
         text = (sentence.get("text") or "").strip()
         sentence_id = sentence.get("sentence_id")
-        if text and (not self._speaking or sentence.get("sentence_end")):
-            logger.info("【ASR】%s task=%s sentence=%s begin_ms=%s end_ms=%s chars=%d",
-                        "最终转写" if sentence.get("sentence_end") else "首个中间转写",
-                        task_id, sentence_id, sentence.get("begin_time"), sentence.get("end_time"), len(text))
-        if text and not self._speaking:
+        final = sentence.get("sentence_end")
+        timing = {"audio_start_ms": sentence.get("begin_time"), "audio_end_ms": sentence.get("end_time"),
+                  "task_id": task_id, "sentence_id": sentence_id, "stream_offset_ms": offset_ms}
+        if sentence.get("sentence_begin") or (text and not self._speaking):
             self._speaking = True
             self._event_ch.send_nowait(stt.SpeechEvent(
                 type=stt.SpeechEventType.START_OF_SPEECH,
                 request_id=task_id, speech_start_time=time.time(),
+                alternatives=[stt.SpeechData(language=self._stt._language, text="", metadata=timing)],
             ))
         event_type = (
             stt.SpeechEventType.FINAL_TRANSCRIPT
-            if sentence.get("sentence_end")
+            if final
             else stt.SpeechEventType.INTERIM_TRANSCRIPT
         )
         if text:
-            data = stt.SpeechData(language=self._stt._language, text=text)
+            data = stt.SpeechData(
+                language=self._stt._language, text=text,
+                metadata=timing,
+            )
             self._event_ch.send_nowait(
                 stt.SpeechEvent(
                     type=event_type,
@@ -287,7 +294,7 @@ class FunASRStream(stt.RecognizeStream):
                     alternatives=[data],
                 )
             )
-        if sentence.get("sentence_end") and self._speaking:
+        if final and self._speaking:
             self._speaking = False
             self._event_ch.send_nowait(stt.SpeechEvent(
                 type=stt.SpeechEventType.END_OF_SPEECH,
