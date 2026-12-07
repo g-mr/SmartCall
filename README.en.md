@@ -2,21 +2,24 @@
   <img src="docs/images/logo.png" alt="SmartCall Logo" width="200" />
 </p>
 
-<h1 align="center">SmartCall · AI-Powered Contact Center</h1>
+<h1 align="center">SmartCall · Open Source AI Customer Service Contact Center</h1>
 
 <p align="center">
-  <strong>An AI-powered customer service contact center — bringing intelligence to every call</strong>
+  <strong>An open-source AI contact center built with Java 21, Spring Boot 3, Asterisk, and LiveKit</strong>
 </p>
 
 <p align="center">
-  Add a dependency and declare one Bean to bring AI voice calling to your Spring Boot application.<br />
-  Embed it in a monolith or a microservice.
+  SIP telephony, real-time ASR / LLM / TTS conversations, visual IVR, outbound campaigns, knowledge base, human agents, and private deployment.<br />
+  Add a dependency and declare one Bean to bring AI voice calling to your Spring Boot application.
 </p>
 
 <p align="center">
   <a href="https://qidiangk.com">Website</a> ·
-  <a href="https://qidiangk.com/docs">Documentation</a> ·
   <a href="https://smartcall.qidiangk.com">Live Demo</a> ·
+  <a href="https://qidiangk.com/docs">Documentation</a> ·
+  <a href="https://gitee.com/gdzWork/SmartCall">Gitee</a> ·
+  <a href="https://github.com/g-mr/SmartCall">GitHub</a> ·
+  <a href="https://qidiangk.com/pricing">Commercial Source</a> ·
   <a href="README.md">中文</a>
 </p>
 
@@ -25,6 +28,9 @@
   <img src="https://img.shields.io/badge/Spring%20Boot-3.5.8-6db33f" alt="Spring Boot 3.5.8" />
   <img src="https://img.shields.io/badge/Asterisk-22-orange" alt="Asterisk 22" />
   <img src="https://img.shields.io/badge/LiveKit-Agents-00a6a6" alt="LiveKit Agents" />
+  <img src="https://img.shields.io/badge/AI-Contact%20Center-4f7cff" alt="AI Contact Center" />
+  <img src="https://img.shields.io/badge/SIP-Telephony-2ea44f" alt="SIP Telephony" />
+  <img src="https://img.shields.io/badge/Private-Deployment-6f42c1" alt="Private Deployment" />
   <a href="LICENSE"><img src="https://img.shields.io/badge/License-Apache%202.0-blue" alt="Apache 2.0" /></a>
   <img src="https://img.shields.io/badge/Author-mr.g-blue" alt="Author mr.g" />
 </p>
@@ -33,21 +39,64 @@
 
 ## Introduction
 
-**SmartCall** is an easy-to-integrate, open-source AI voice calling framework. Add the dependency, configure telephony and model services, and declare one Bean to bring AI conversations to your Spring Boot application. Use it for customer service, phone inquiries, and follow-up calls.
+**SmartCall** is an Apache-2.0 open-source AI customer service contact center and an embeddable AI voice calling framework for Spring Boot. It brings SIP telephony, Asterisk call control, LiveKit real-time audio, ASR, LLM, TTS, visual IVR, outbound campaigns, knowledge base, and human agents into one engineering stack. It fits customer service, phone inquiries, follow-up calls, notifications, and private deployment.
 
-Embed it in an existing monolith or microservice and keep your business systems. The framework handles telephony, sessions, and model interaction so you can focus on conversation design and business logic.
+Embed it in an existing monolith or microservice and keep your business systems. The framework handles telephony, sessions, and model interaction so you can focus on conversation design, tools, and business logic.
+
+Keywords: open-source AI contact center, AI customer service, SIP contact center, Asterisk, LiveKit, Java 21, Spring Boot 3, visual IVR, AI outbound, private deployment, Apache-2.0.
 
 ## Capabilities
 
 - **Simple integration**: Spring Boot auto-configuration and one session configuration Bean for incoming calls.
 - **Natural conversations**: Streaming ASR → LLM → TTS, interruptions, false interruption recovery, and idle prompts, with optional echo cancellation and LLM / TTS pre-generation.
 - **Bystander protection**: Optional target speaker extraction automatically enrolls the caller's voiceprint during the call and responds only to the caller's voice, so bystander conversations trigger no interruptions or false recognition.
+- **Visual IVR**: Drag-and-drop flow design with playback, DTMF input, ASR, intent recognition, conditions, HTTP calls, scripts, human transfer, and subflows, so phone journeys stay visual and maintainable.
 - **Per-call customization**: Configure models, voices, instructions, and greetings independently for each call to suit customer service, inquiries, and follow-ups.
 - **Flexible models**: Combine Model Studio, DeepSeek, Alibaba Cloud NLS, Doubao TTS, and OpenAI-compatible LLM adapters across providers; add custom adapters or connect self-hosted services using compatible protocols.
 - **Inbound and outbound**: Answer, dial, and hang up calls; transfer to a queue or a specific destination, with optional AI conversation resumption afterward.
 - **Business extensions**: Connect orders, tickets, knowledge bases, and other business APIs through tools and turn interceptors so conversations can take action.
 - **Conversation records**: Receive turn text, audio, and interruption status through the recording interface for storage and further analysis.
 - **Flexible deployment**: Docker Compose scripts start the example and its dependencies with one command after setup; embed the framework in monoliths, microservices, or multiple instances.
+
+![SmartCall call records and outcomes](docs/images/call-records.webp)
+
+> Call records keep call type, number, agent, trunk, status, duration, and hangup side for review and troubleshooting.
+
+## Use cases
+
+- **Customer service**: inbound reception, inquiries, order lookup, after-sales, and complaint routing.
+- **AI outbound**: follow-ups, notifications, appointment confirmation, and cleaned-list campaigns.
+- **Visual IVR**: route calls by keypad, intent, conditions, and business APIs.
+- **Knowledge base QA**: connect product docs, policies, and business documents to agents.
+- **Human agents**: AI first, transfer complex calls, and keep recordings and records.
+- **Private deployment**: finance, government, healthcare, education, and enterprise scenarios with data-boundary requirements.
+
+## Live demo
+
+- URL: https://smartcall.qidiangk.com
+- The login page is prefilled with a demo account; sign in to explore agents, trunks, outbound tasks, call records, and agent configuration.
+
+## Tech stack
+
+- **Backend**: Java 21, Spring Boot 3, MyBatis-Flex, MySQL, Redis
+- **Telephony and realtime audio**: Asterisk, SIP / RTP, LiveKit, WebSocket
+- **AI pipeline**: ASR, LLM, TTS, target speaker extraction, echo cancellation
+- **Frontend**: Vue 3, Vite, TypeScript
+- **Deployment**: Docker Compose, monolith / microservices
+
+## Visual IVR
+
+SmartCall's visual IVR keeps phone journeys in a drag-and-drop flow instead of hard-coded scripts:
+
+- Drag nodes, connect edges, and configure conditions and subflows.
+- Use playback, DTMF input, ASR, intent recognition, agent dialogue, HTTP calls, scripts, variables, SMS, human transfer, and hangup.
+- Call business APIs, knowledge bases, and AI agents so order lookup, progress checks, appointments, and follow-ups live in one call.
+- Resume the AI conversation after a human transfer when needed, while keeping records and recordings.
+- Fit customer service, after-sales, appointments, notifications, and follow-up journeys with multiple branches.
+
+![SmartCall visual IVR flow editor](docs/images/ivr-flow-editor.webp)
+
+> Drag nodes, conditions, and subflows into a maintainable phone journey.
 
 ## Architecture
 
@@ -228,11 +277,11 @@ Licensed under [Apache License 2.0](LICENSE), which permits commercial use. Foll
 
 ## SmartCall Commercial Edition
 
-**Bring AI customer service into your business.** SmartCall Commercial Edition serves businesses seeking a complete AI contact center, with product delivery, deployment assistance, and technical support.
+**Bring AI customer service into your business.** SmartCall Commercial Edition serves businesses seeking a complete AI contact center, with a full back office, agents, outbound campaigns, human seats, operational reports, source delivery, and permanent updates.
 
 Visit the website, try the live demo, or contact us to discuss purchasing the commercial edition and your business needs.
 
-**[Explore SmartCall](https://qidiangk.com/) · [Try the live demo](https://smartcall.qidiangk.com)**
+**[Commercial source and delivery](https://qidiangk.com/pricing) · [Open source vs commercial](https://qidiangk.com/open-source) · [Try the live demo](https://smartcall.qidiangk.com)**
 
 ---
 
