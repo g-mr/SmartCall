@@ -41,6 +41,7 @@ Embed it in an existing monolith or microservice and keep your business systems.
 
 - **Simple integration**: Spring Boot auto-configuration and one session configuration Bean for incoming calls.
 - **Natural conversations**: Streaming ASR → LLM → TTS, interruptions, false interruption recovery, and idle prompts, with optional echo cancellation and LLM / TTS pre-generation.
+- **Bystander protection**: Optional target speaker extraction automatically enrolls the caller's voiceprint during the call and responds only to the caller's voice, so bystander conversations trigger no interruptions or false recognition.
 - **Per-call customization**: Configure models, voices, instructions, and greetings independently for each call to suit customer service, inquiries, and follow-ups.
 - **Flexible models**: Combine Model Studio, DeepSeek, Alibaba Cloud NLS, Doubao TTS, and OpenAI-compatible LLM adapters across providers; add custom adapters or connect self-hosted services using compatible protocols.
 - **Inbound and outbound**: Answer, dial, and hang up calls; transfer to a queue or a specific destination, with optional AI conversation resumption afterward.
