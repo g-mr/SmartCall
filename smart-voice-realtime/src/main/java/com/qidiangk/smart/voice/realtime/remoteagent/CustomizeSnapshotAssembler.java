@@ -22,7 +22,7 @@ import java.util.Map;
  * 与不透明 {@code runtimeConfig}）装配为 Python 严格校验的 {@link SessionSnapshot}（v1，见 {@code session_contract.py}）。
  * <p>
  * <b>运行默认值属于 Java</b>（方案 §6.1 L4／session_contract 头注）：所有通用行为参数必须在快照中<b>显式</b>给出。
- * 各运行选项由会话 DTO 的类型化 runtime 或兼容 runtimeConfig Map 覆盖，未提供时使用通用默认值。
+ * 各运行选项由 runtimeConfig Map 覆盖（类型化 schema 与构造器见 RealtimeRuntimeConfig），未提供时使用通用默认值。
  * <p>
  * 本类<b>不重复</b> Python 的语义校验（阈值区间/endpoint 形状/槽位组合），只做“缺槽即快速失败”的最小守卫——
  * 公共入口先校验三槽完整性，本类再兜一层，避免让 Python 远端才拒绝缺失模型的快照。

@@ -54,6 +54,9 @@ public class DemoConfig {
 
         // 电话对话显式启用并行预生成，避免沿用框架保守默认值后逐段等待 ASR、LLM、TTS。
 //        var runtime = new RealtimeRuntimeConfig()
+//                // 启用说话人门控，避免背景噪声干扰
+//                .setSpeakerGate(new RealtimeRuntimeConfig.SpeakerGateConfig()
+//                        .setEnabled(true))
 //                .setVad(new RealtimeRuntimeConfig.VadConfig()
 //                        .setSilenceDurationMs(220L))
 //                .setEndpointing(new RealtimeRuntimeConfig.EndpointingConfig()
@@ -76,7 +79,7 @@ public class DemoConfig {
 
         return new RealtimeSessionConfig()
                 .setExecutionMode(ExecutionMode.PYTHON_AGENT)
-//                .setRuntime(runtime)
+//                .setRuntimeConfig(runtime.toMap())
                 .setGreeting("您好，我是智能语音助手，请问有什么可以帮您？")
                 .setInstructions("你是一位电话语音助手，请用简短、自然的中文回答。先用一句完整短句直接作答，再按需补充细节。")
                 .setModels(List.of(asr, llm, tts));

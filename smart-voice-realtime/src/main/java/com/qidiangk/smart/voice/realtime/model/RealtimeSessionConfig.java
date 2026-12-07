@@ -29,9 +29,6 @@ public class RealtimeSessionConfig {
     /** 为空时兼容历史配置：customize 表示 Python，其他表示 Java 模型插件。 */
     private ExecutionMode executionMode;
 
-    /** 通用运行选项，优先于历史 runtimeConfig Map 和顶层兼容字段。 */
-    private RealtimeRuntimeConfig runtime;
-
     /** 本通电话的初始变量，仅允许可快照化的数据；框架不解释业务属性。 */
     private Map<String, Object> variables = new HashMap<>();
 
@@ -153,11 +150,14 @@ public class RealtimeSessionConfig {
     private List<BoundModel> models = new ArrayList<>();
 
     /**
-     * 通用运行期行为配置（不透明快照；框架不解释，由具体 provider 适配器消费）。
+     * 通用运行期行为配置（不透明快照；框架不解释，由具体 provider 适配器与媒体组件消费）。
      * <br/>
-     * customize 据此装配 {@code session.hello} 的 runtime 子树（endpointing／interruption／aec／text_processing／
-     * greeting_timing／preemptive／vad 明细），由宿主 mapper 从智能体运行配置与预生成开关位归并而来；
-     * 端对端厂商忽略本字段（其运行参数走 {@link #modelParams}）。
+     * 类型化 schema 与构造器见 {@link RealtimeRuntimeConfig}：idle／vad／endpointing／interruption／aec／
+     * text_processing／greeting_timing／preemptive／speaker_gate 共 9 段，经 {@code toMap()} 构造后写入本字段，
+     * null 字段不下发即沿用默认值。
+     * <br/>
+     * customize 据此装配 {@code session.hello} 的 runtime 子树，由宿主 mapper 从智能体运行配置与预生成开关位归并而来；
+     * Java 媒体层 {@code SpeakerGate} 消费 vad／speaker_gate 段。厂商专有参数仍走 {@link #modelParams}。
      */
     private Map<String, Object> runtimeConfig = new HashMap<>(0);
 

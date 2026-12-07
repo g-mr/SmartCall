@@ -36,7 +36,6 @@ public final class RealtimeSessionConfigurations {
         if (config.getVariables() == null) { config.setVariables(Map.of()); }
         if (config.getModelParams() == null) { config.setModelParams(Map.of()); }
         if (config.getRuntimeConfig() == null) { config.setRuntimeConfig(Map.of()); }
-        applyRuntime(config);
         var slots = EnumSet.noneOf(ModelSlot.class);
         for (var model : config.getModels()) {
             ModelSlot slot = model.getSlot();
@@ -86,37 +85,6 @@ public final class RealtimeSessionConfigurations {
         if (blank(value)) { throw new IllegalArgumentException("会话 DTO 缺少 " + name); }
     }
     private static boolean blank(String s) { return s == null || s.isBlank(); }
-
-    private static void applyRuntime(RealtimeSessionConfig config) {
-        var typed = config.getRuntime();
-        if (typed == null) { return; }
-        var values = new java.util.LinkedHashMap<>(config.getRuntimeConfig());
-        typed.toMap().forEach((key, value) -> {
-            if (value instanceof Map<?, ?> part) {
-                var merged = new java.util.LinkedHashMap<String, Object>();
-                if (values.get(key) instanceof Map<?, ?> existing) {
-                    existing.forEach((k, v) -> merged.put(k.toString(), v));
-                }
-                part.forEach((k, v) -> merged.put(k.toString(), v));
-                values.put(key, merged);
-            } else { values.put(key, value); }
-        });
-        config.setRuntimeConfig(values);
-        if (typed.getVad() != null) {
-            var vad = typed.getVad();
-            if (vad.getThreshold() != null) { config.setTurnDetectionThreshold(vad.getThreshold()); }
-            if (vad.getSilenceDurationMs() != null) {
-                config.setSilenceDurationMs(Math.toIntExact(vad.getSilenceDurationMs()));
-            }
-        }
-        if (typed.getIdle() != null) {
-            var idle = typed.getIdle();
-            if (idle.getTimeoutMs() != null) { config.setIdleTimeoutMs(Math.toIntExact(idle.getTimeoutMs())); }
-            if (idle.getHangupCount() != null) { config.setIdleHangupCount(idle.getHangupCount()); }
-            if (idle.getPrompt() != null) { config.setIdlePromptFallback(idle.getPrompt()); }
-            if (idle.getHangupText() != null) { config.setIdleHangupText(idle.getHangupText()); }
-        }
-    }
     private static void json(Object value, int depth) {
         if (depth > 32) { throw new IllegalArgumentException("配置嵌套过深"); }
         if (value == null || value instanceof String || value instanceof Boolean) { return; }
