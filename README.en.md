@@ -37,6 +37,10 @@
 
 ---
 
+> **If SmartCall helps you, please give it a Star ⭐** — a Star is the most direct encouragement for ongoing maintenance and helps more developers who need an AI contact center find the project.
+>
+> [Gitee](https://gitee.com/gdzWork/SmartCall) · [GitHub](https://github.com/g-mr/SmartCall) · [AtomGit](https://atomgit.com/ding1254646/SmartCall)
+
 ## Introduction
 
 **SmartCall** is an Apache-2.0 open-source AI customer service contact center and an embeddable AI voice calling framework for Spring Boot. It brings SIP telephony, Asterisk call control, LiveKit real-time audio, ASR, LLM, TTS, visual IVR, outbound campaigns, knowledge base, and human agents into one engineering stack. It fits customer service, phone inquiries, follow-up calls, notifications, and private deployment.
@@ -44,6 +48,14 @@
 Embed it in an existing monolith or microservice and keep your business systems. The framework handles telephony, sessions, and model interaction so you can focus on conversation design, tools, and business logic.
 
 Keywords: open-source AI contact center, AI customer service, SIP contact center, Asterisk, LiveKit, Java 21, Spring Boot 3, visual IVR, AI outbound, private deployment, Apache-2.0.
+
+## Why SmartCall
+
+- **Not a demo-only project**: SIP telephony, real-time voice, model adapters, tool calls, and human transfer live in one runnable path, so you can complete a real call by following the docs.
+- **Fits an existing Spring Boot app**: add the `smart-voice-realtime` dependency and declare one session configuration Bean to bring AI voice calling into your business system without rebuilding the architecture.
+- **Complete telephony path**: Asterisk handles call control, LiveKit handles real-time audio, and ASR / LLM / TTS can be combined across providers, with custom adapters and OpenAI-compatible endpoints.
+- **Business can join the call**: tool calls, session variables, turn interceptors, recording hooks, and transfer APIs connect orders, tickets, knowledge bases, and human seats to the same call.
+- **Clear data boundary**: private deployment keeps recordings, transcripts, and customer data on your own servers or object storage.
 
 ## Capabilities
 
@@ -249,6 +261,45 @@ public class VoiceConfiguration {
 
 [`smart-demo`](smart-demo) provides [session configuration](smart-demo/src/main/java/com/smart/demo/config/DemoConfig.java) and [outbound API](smart-demo/src/main/java/com/smart/demo/controller/OutboundCallController.java) examples. Combine models, add custom adapters, and connect business services through tools and interceptors. See the [documentation](https://qidiangk.com/docs) for configuration, usage, model extensions, and cluster deployment.
 
+## Open source vs commercial
+
+The open-source edition provides the extensible voice pipeline for validation, integration, and secondary development. The Commercial Standard edition adds the agent workspace, outbound campaigns, human seats, operational dashboards, and permissions, plus frontend, backend, and voice-service source code with permanent updates. The Enterprise license includes everything in Commercial Standard, plus a stamped license letter, multi-project scope, and private-delivery assistance.
+
+| Area | Open source | Commercial Standard |
+| --- | --- | --- |
+| Telephony | SIP / Asterisk, trunks managed in config files | Manage SIP trunks and inbound agents in the back office |
+| Real-time voice | LiveKit engine and example code | Configure models, voices, and greetings in the agent workspace |
+| Knowledge | Extension hooks, bring your own source | MaxKB or custom HTTP knowledge sources |
+| Outbound | Single-call outbound API example | List import, scheduling, concurrency, and failed-call retry |
+| Human agents | Transfer API and Asterisk queue integration | Agent groups, queue strategy, browser answering and dialing |
+| Operations | Integrate your own record system | Call records, recordings, transcripts, and dashboards |
+| Permissions | Build your own | Tenants, organizations, users, and roles |
+| Delivery | Apache-2.0 source | Frontend, backend, and voice-service source with permanent updates |
+
+Commercial pricing depends on the legal entity, license scope, and delivery requirements; exact quotes are provided through the website. For the Enterprise license and partner program, see [Channel partners](https://qidiangk.com/partners); for the full edition comparison, see [Pricing](https://qidiangk.com/pricing).
+
+## FAQ
+
+**Can I use the open-source edition commercially?**
+
+Yes. It is licensed under Apache-2.0, which permits commercial use, modification, and distribution as long as you follow the license and retain copyright and license notices. Ask your legal team to confirm compliance for your specific use.
+
+**What do I need to complete the first call?**
+
+Java 21, Maven, Docker, and Docker Compose, plus working ASR / LLM / TTS services and a SIP softphone for testing. Start the example with Quick start, register extension `1001`, and dial any number with at least two digits to enter the AI conversation.
+
+**Which models and voice services are supported?**
+
+Built-in adapters cover Model Studio, DeepSeek, Alibaba Cloud NLS, Doubao TTS, and OpenAI-compatible LLMs, and you can combine them across providers. Custom adapters and compatible self-hosted services are also supported.
+
+**How do I choose between open source and commercial?**
+
+Validate trunks, models, and the business path with the open-source edition first. When you need the full back office, outbound campaigns, human seats, operational dashboards, and source updates, evaluate Commercial Standard. The two can be combined.
+
+**Where should I report problems?**
+
+Open an issue on [Gitee](https://gitee.com/gdzWork/SmartCall/issues) or [GitHub](https://github.com/g-mr/SmartCall/issues) with the version, environment, reproduction steps, and logs, or email [ding931226@yeah.net](mailto:ding931226@yeah.net).
+
 ## Documentation and community
 
 - Website: [qidiangk.com](https://qidiangk.com/)
@@ -258,6 +309,17 @@ public class VoiceConfiguration {
 - Email: [ding931226@yeah.net](mailto:ding931226@yeah.net)
 
 Stars, issues, and pull requests are welcome.
+
+## Contributing
+
+Issues, pull requests, and documentation fixes are welcome:
+
+- **Report a problem**: include the version, environment, reproduction steps, expected result, and logs. Redact keys, customer numbers, and recordings before posting.
+- **Submit code**: open an issue to discuss the approach first, then send small pull requests that explain the purpose, impact, and verification.
+- **Improve docs**: missing deployment steps, stale commands, and typos are all worth a pull request.
+- **Not accepted**: commercial source code, customer data, or unlicensed third-party code in the public repository.
+
+Before submitting, run `mvn -pl smart-voice-realtime -am test` locally and make sure `script/.env`, logs, and key files are not included.
 
 ## Support the project
 
@@ -281,7 +343,7 @@ Licensed under [Apache License 2.0](LICENSE), which permits commercial use. Foll
 
 Visit the website, try the live demo, or contact us to discuss purchasing the commercial edition and your business needs.
 
-**[Commercial source and delivery](https://qidiangk.com/pricing) · [Open source vs commercial](https://qidiangk.com/open-source) · [Try the live demo](https://smartcall.qidiangk.com)**
+**[Commercial source and delivery](https://qidiangk.com/pricing) · [Open source vs commercial](https://qidiangk.com/open-source) · [Customer stories](https://qidiangk.com/cases) · [Channel partners](https://qidiangk.com/partners) · [Try the live demo](https://smartcall.qidiangk.com)**
 
 ---
 
