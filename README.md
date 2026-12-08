@@ -37,6 +37,11 @@
 
 ---
 
+> **如果 SmartCall 对你有帮助，欢迎点一个 Star ⭐** —— Star 是项目持续维护最直接的鼓励，也能让更多需要 AI 呼叫中心的开发者找到它。
+>
+> [Gitee](https://gitee.com/gdzWork/SmartCall) · [GitHub](https://github.com/g-mr/SmartCall) · [AtomGit](https://atomgit.com/ding1254646/SmartCall)
+
+
 ## 项目简介
 
 **SmartCall** 是一个 Apache-2.0 开源的 AI 客服呼叫中心，也是一套可嵌入 Spring Boot 的 AI 语音通话框架。它把 SIP 电话接入、Asterisk 呼叫控制、LiveKit 实时音频、ASR、LLM、TTS、智能 IVR、批量外呼、知识库和人工坐席放在同一条工程链路里，适合智能客服、电话咨询、业务回访、通知提醒和私有化部署。
@@ -44,6 +49,14 @@
 你可以把它集成到现有单体应用或微服务，沿用自己的业务系统。电话接入、会话管理和模型交互交给框架，业务侧专注于话术、工具和服务逻辑。
 
 关键词：开源 AI 呼叫中心、AI 客服、SIP 呼叫中心、Asterisk、LiveKit、Java 21、Spring Boot 3、智能 IVR、AI 外呼、私有化部署、Apache-2.0。
+
+## 为什么选择 SmartCall
+
+- **不是只能演示的 Demo**：SIP 接入、实时语音、模型适配、工具调用和转人工在同一条可运行链路里，按文档能跑通一通真实电话。
+- **能嵌进现有 Spring Boot 项目**：引入 `smart-voice-realtime` 依赖、声明一个会话配置 Bean，就能让已有业务系统拥有 AI 语音通话能力，不必另起一套架构。
+- **电话链路完整**：Asterisk 负责呼叫控制，LiveKit 负责实时音频，ASR / LLM / TTS 可跨厂商组合，也支持自定义适配器和 OpenAI 兼容接口。
+- **业务能接进来**：工具调用、会话变量、意图拦截、轮次记录和转接接口，把订单、工单、知识库和人工坐席接进同一通电话。
+- **数据边界清楚**：支持私有化部署，录音、转写和客户资料保存在自己的服务器或对象存储里。
 
 ## 核心能力
 
@@ -249,6 +262,45 @@ public class VoiceConfiguration {
 
 [`smart-demo`](smart-demo) 提供[会话配置](smart-demo/src/main/java/com/smart/demo/config/DemoConfig.java)和[外呼接口](smart-demo/src/main/java/com/smart/demo/controller/OutboundCallController.java)示例。模型可自由组合并扩展自定义适配器，业务可通过工具调用和拦截器接入；服务配置、使用方式、模型扩展及集群部署详见[使用文档](https://qidiangk.com/docs)。
 
+## 开源版与商业版
+
+开源版提供可自行扩展的语音链路，适合验证方案、集成和二次开发；商业标准版补齐智能体工作台、批量外呼、人工坐席、运营看板和权限体系，交付前后端与语音服务源码并永久更新；企业授权版包含商业标准版全部能力，增加盖章授权书、多项目授权范围约定和私有化交付协助。
+
+| 能力 | 开源版 | 商业标准版 |
+| --- | --- | --- |
+| 电话接入 | SIP / Asterisk，通过配置文件管理线路 | 后台管理 SIP 线路和来电智能体 |
+| 实时语音 | LiveKit 引擎与示例代码 | 智能体工作台配置模型、音色、开场白 |
+| 企业知识 | 提供扩展接口，自行接入知识源 | MaxKB 或自定义 HTTP 知识源 |
+| 批量外呼 | 单通外呼 API 示例 | 名单导入、任务排期、并发控制、失败重呼 |
+| 人工坐席 | 转接接口与 Asterisk 队列对接 | 坐席组、排队策略、网页接听与外拨 |
+| 运营复盘 | 自行接入记录系统 | 通话记录、录音回放、对话文本与看板 |
+| 权限体系 | 自行开发 | 租户、组织、用户和角色权限 |
+| 交付方式 | Apache-2.0 源码 | 前后端与语音服务源码，永久更新 |
+
+商业版按使用主体、授权范围和交付需求报价，不公开精确报价；具体交付模块与授权范围以采购确认内容为准。企业授权版和渠道合作见[官网渠道合作页](https://qidiangk.com/partners)，商业版能力对照见[官网定价页](https://qidiangk.com/pricing)。
+
+## 常见问题
+
+**Q：开源版可以商用吗？**
+
+可以。开源版采用 Apache-2.0 许可，允许商用、修改和分发，需遵守许可证并保留版权及许可声明。具体合规要求建议由企业法务按实际使用方式确认。
+
+**Q：跑通第一通电话需要准备什么？**
+
+Java 21、Maven、Docker 和 Docker Compose，加上一套可用的 ASR / LLM / TTS 服务和测试 SIP 软电话。按下方“快速开始”启动示例，用分机 `1001` 拨一个两位以上号码即可进入 AI 对话。
+
+**Q：支持哪些模型和语音服务？**
+
+内置百炼、DeepSeek、阿里云 NLS、豆包 TTS 及 OpenAI 兼容 LLM 等适配，可跨厂商组合；也支持自定义适配器和兼容协议的自建模型服务。
+
+**Q：开源版和商业版怎么选？**
+
+先用开源版验证线路、模型和业务链路；需要完整后台、批量外呼、人工坐席、运营看板和源码更新时，评估商业标准版。两者可以组合，先开源验证，再按业务范围选择商业交付。
+
+**Q：遇到问题在哪里反馈？**
+
+优先在 [Gitee Issues](https://gitee.com/gdzWork/SmartCall/issues) 或 [GitHub Issues](https://github.com/g-mr/SmartCall/issues) 描述版本、环境、复现步骤和日志；也可以发邮件到 [ding931226@yeah.net](mailto:ding931226@yeah.net)。
+
 ## 文档与社区
 
 - 官方网站：[qidiangk.com](https://qidiangk.com)
@@ -258,6 +310,17 @@ public class VoiceConfiguration {
 - 联系邮箱：[ding931226@yeah.net](mailto:ding931226@yeah.net)
 
 欢迎 Star 支持，或通过 Issue、Pull Request 反馈问题和参与贡献。
+
+## 贡献
+
+欢迎通过 Issue、Pull Request 和文档修订参与共建：
+
+- **反馈问题**：在 Issue 中写清楚版本、运行环境、复现步骤、期望结果和日志；涉及密钥、客户号码和录音的内容请先脱敏。
+- **提交代码**：先开 Issue 讨论方案，再提交小步 PR；PR 描述里说明改动目的、影响范围和验证方式。
+- **改进文档**：部署步骤缺失、命令过期、错别字都欢迎直接提 PR。
+- **不接收**：把商业版源码、客户数据或未授权的第三方代码提交到公开仓库。
+
+提交前建议本地跑一遍 `mvn -pl smart-voice-realtime -am test`，并确认没有把 `script/.env`、日志或密钥文件带进提交。完整流程见 [CONTRIBUTING.md](CONTRIBUTING.md)。
 
 ## 捐赠支持
 
@@ -281,7 +344,7 @@ public class VoiceConfiguration {
 
 欢迎前往官网了解产品，体验在线演示，或联系我们咨询商业版采购与业务需求。
 
-**[商业版源码与交付](https://qidiangk.com/pricing) · [开源版与商业版对比](https://qidiangk.com/open-source) · [在线体验](https://smartcall.qidiangk.com)**
+**[商业版源码与交付](https://qidiangk.com/pricing) · [开源版与商业版对比](https://qidiangk.com/open-source) · [客户案例](https://qidiangk.com/cases) · [渠道合作](https://qidiangk.com/partners) · [在线体验](https://smartcall.qidiangk.com)**
 
 ---
 
