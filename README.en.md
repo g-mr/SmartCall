@@ -16,6 +16,7 @@
 <p align="center">
   <a href="https://qidiangk.com">Website</a> ·
   <a href="https://smartcall.qidiangk.com">Live Demo</a> ·
+  <a href="#quickstart">Quickstart</a> ·
   <a href="https://qidiangk.com/docs">Documentation</a> ·
   <a href="https://gitee.com/gdzWork/SmartCall">Gitee</a> ·
   <a href="https://github.com/g-mr/SmartCall">GitHub</a> ·
@@ -130,6 +131,8 @@ flowchart TB
 ```
 
 This shows the built-in Python Agent pipeline: Spring Boot handles call control and business orchestration, while audio travels through Asterisk, LiveKit SIP, and LiveKit to the Agent. Redis is optional for the framework's cross-instance routing.
+
+<a id="quickstart" name="quickstart"></a>
 
 ## Quick start
 
@@ -263,8 +266,6 @@ public class VoiceConfiguration {
 
 ## Open source vs commercial
 
-The open-source edition provides the extensible voice pipeline for validation, integration, and secondary development. The Commercial Standard edition adds the agent workspace, outbound campaigns, human seats, operational dashboards, and permissions, plus frontend, backend, and voice-service source code with permanent updates. The Enterprise license includes everything in Commercial Standard, plus a stamped license letter, multi-project scope, and private-delivery assistance.
-
 | Area | Open source | Commercial Standard |
 | --- | --- | --- |
 | Telephony | SIP / Asterisk, trunks managed in config files | Manage SIP trunks and inbound agents in the back office |
@@ -275,8 +276,6 @@ The open-source edition provides the extensible voice pipeline for validation, i
 | Operations | Integrate your own record system | Call records, recordings, transcripts, and dashboards |
 | Permissions | Build your own | Tenants, organizations, users, and roles |
 | Delivery | Apache-2.0 source | Frontend, backend, and voice-service source with permanent updates |
-
-Commercial pricing depends on the legal entity, license scope, and delivery requirements; exact quotes are provided through the website. For the Enterprise license and partner program, see [Channel partners](https://qidiangk.com/partners); for the full edition comparison, see [Pricing](https://qidiangk.com/pricing).
 
 ## FAQ
 

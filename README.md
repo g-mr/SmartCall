@@ -16,6 +16,7 @@
 <p align="center">
   <a href="https://qidiangk.com">官网</a> ·
   <a href="https://smartcall.qidiangk.com">在线演示</a> ·
+  <a href="#quickstart">Quickstart</a> ·
   <a href="https://qidiangk.com/docs">使用文档</a> ·
   <a href="https://gitee.com/gdzWork/SmartCall">Gitee</a> ·
   <a href="https://github.com/g-mr/SmartCall">GitHub</a> ·
@@ -40,7 +41,6 @@
 > **如果 SmartCall 对你有帮助，欢迎点一个 Star ⭐** —— Star 是项目持续维护最直接的鼓励，也能让更多需要 AI 呼叫中心的开发者找到它。
 >
 > [Gitee](https://gitee.com/gdzWork/SmartCall) · [GitHub](https://github.com/g-mr/SmartCall) · [AtomGit](https://atomgit.com/ding1254646/SmartCall)
-
 
 ## 项目简介
 
@@ -70,10 +70,6 @@
 - **业务可扩展**：通过工具调用与轮次拦截接入订单、工单、知识库等业务接口，让 AI 对话连接实际业务。
 - **对话可留档**：提供轮次文本、音频和打断状态的记录接口，按需接入业务存储与后续分析。
 - **部署灵活**：提供 Docker Compose 部署脚本，配置就绪后一键启动示例及依赖服务，支持集成到单体、微服务及多实例应用。
-
-![SmartCall 通话记录与通话结果](docs/images/call-records.webp)
-
-> 通话记录保留呼叫类型、号码、坐席、线路、状态、时长和挂断方，便于复盘和排障。
 
 ## 适用场景
 
@@ -132,34 +128,51 @@ flowchart TB
 
 上图展示内置的 Python Agent 链路：Spring Boot 负责电话控制与业务编排，通话音频经 Asterisk、LiveKit SIP 和 LiveKit 传递给 Agent；框架的跨实例路由按需使用 Redis。
 
-## 快速开始
+<a id="quickstart" name="quickstart"></a>
 
-### 一键启动示例
+## Quickstart：从 clone 到第一通电话
 
-项目在 [`script`](script) 中提供 Docker Compose 部署编排。准备 **Java 21、Maven、Docker 和 Docker Compose**，按下面步骤构建、启动并验证示例。
+> 首次构建需要下载 Maven / Docker 依赖，约 **20-30 分钟**；跑通后重启约 2 分钟。<br>
+> 只想先看效果：打开[在线演示](https://smartcall.qidiangk.com)，登录页已预填演示账号。
 
-**1. 配置模型与连接信息**
+### 0. 准备
 
-在仓库根目录复制环境变量模板：
+| 依赖 | 要求 |
+| --- | --- |
+| Java | 21 |
+| 构建 | Maven 3.9+ |
+| 容器 | Docker + Docker Compose |
+| SIP 测试 | 一个 SIP 软电话（如 Zoiper / MicroSIP） |
+| 模型 | 可用的 ASR、LLM、TTS 服务与 Key |
+
+### 1. 克隆并配置
 
 ```bash
+git clone https://gitee.com/gdzWork/SmartCall.git
+cd SmartCall
 cp script/.env.example script/.env
 ```
 
-- 填写 [`DemoConfig.java`](smart-demo/src/main/java/com/smart/demo/config/DemoConfig.java) 中 ASR、LLM、TTS 的服务地址和认证信息，使用已开通权限的模型与音色。
-- 将 [`pjsip.conf`](script/config/asterisk/pjsip.conf) 的 `external_signaling_address` 和 `external_media_address` 改为软电话可达的部署机器 IP。
-- 全容器部署时，将 [`extensions.conf`](script/config/asterisk/extensions.conf) 的 AGI 地址设为 `agi://smart-call:4573/realtime.agi`。自定义配置见[使用文档](https://qidiangk.com/docs)。
+需要改三处：
 
-**2. 构建应用镜像**
+| 位置 | 改什么 |
+| --- | --- |
+| [`DemoConfig.java`](smart-demo/src/main/java/com/smart/demo/config/DemoConfig.java) | ASR、LLM、TTS 的 endpoint、model、API Key、音色 |
+| [`pjsip.conf`](script/config/asterisk/pjsip.conf) | `external_signaling_address` 和 `external_media_address` 改为软电话可达的机器 IP |
+| [`extensions.conf`](script/config/asterisk/extensions.conf) | 全容器部署时，AGI 地址设为 `agi://smart-call:4573/realtime.agi` |
 
-在仓库根目录执行。Java 镜像使用项目内置的 Jib 插件构建，Python Agent 使用 Dockerfile 构建；镜像标签与 Compose 配置一致。
+`DemoConfig.java` 里的 `【xxxxxxxxxxxxxxxx】` 是占位符，必须换成真实服务信息；改完要重新构建 `smart-demo` 镜像才会生效。
+
+### 2. 构建镜像
+
+在仓库根目录执行。Java 镜像使用 Jib 构建，Python Agent 使用 Dockerfile 构建；镜像标签与 Compose 配置一致。
 
 ```bash
 mvn -pl smart-demo -am clean package jib:dockerBuild -DskipTests
 docker build -t smart/smart-agent:2.1.0 ./smart-voice-agent
 ```
 
-**3. 启动服务**
+### 3. 启动
 
 ```bash
 cd script
@@ -167,29 +180,56 @@ docker compose up -d
 docker compose ps
 ```
 
-**4. 验证呼入与呼出**
+`docker compose ps` 里 `smart-call`、`smart-agent`、`asterisk`、`livekit`、`redis` 应为运行状态。
 
-**呼入**：使用 SIP 软电话注册到部署机器的 `5060/UDP`，用户名 `1001`、密码 `1001@123`，启用 `ulaw` / `alaw` 编码。注册成功后，随意拨打至少两位的数字号码（如 `1000`、`12345`），即可进入 AI 对话，无需创建对应的被叫分机。
+### 4. 打第一通电话
 
-**呼出**：结束呼入测试，保持分机 `1001` 已注册且空闲，在部署机器上请求示例外呼接口：
+**呼入：**
+
+1. SIP 软电话注册到部署机器的 `5060/UDP`
+2. 用户名 `1001`，密码 `1001@123`
+3. 启用 `ulaw` / `alaw`
+4. 拨打至少两位的数字号码，例如 `1000` 或 `12345`
+5. 听到 AI 开场白后，说一句话，确认 AI 能回应
+
+不需要为 `1000` 创建对应分机；示例会把来电交给 AI 会话。
+
+**呼出：**
+
+保持分机 `1001` 已注册且空闲，在部署机器执行：
 
 ```bash
-curl -X POST http://127.0.0.1:9999/api/calls/outbound -H "Content-Type: application/json" -d '{"number":"1001"}'
+curl -X POST http://127.0.0.1:9999/api/calls/outbound \
+  -H "Content-Type: application/json" \
+  -d '{"number":"1001"}'
 ```
 
-接口正常响应为 HTTP `202`，返回 `callId` 和 `submission`；`ACCEPTED` 表示外呼已提交。软电话响铃后接听，即可与 AI 对话。跨机请求时，将 `127.0.0.1` 改为部署机器 IP。
+正常返回 HTTP `202` 和 `callId`；软电话响铃后接听，即可与 AI 对话。跨机请求把 `127.0.0.1` 换成部署机器 IP。
 
-当前 [`OutboundCallController`](smart-demo/src/main/java/com/smart/demo/controller/OutboundCallController.java) 使用 `PJSIP/{number}@1001`，上述请求用于回呼测试分机。真实号码外呼时，将末尾的 `1001` 改为已配置的 SIP 中继名称，重新构建示例镜像，`number` 传入实际被叫号码。
+当前 [`OutboundCallController`](smart-demo/src/main/java/com/smart/demo/controller/OutboundCallController.java) 使用 `PJSIP/{number}@1001`，所以上面是回呼测试分机。真实号码外呼时，把末尾 `1001` 换成已配置的 SIP 中继名称，重新构建示例镜像，`number` 传实际被叫号码。
 
-**查看日志**：`smart-call` 的运行日志在宿主机挂载目录 `script/logs/aicc/` 中查看（容器内 `/smart/boot/logs/`）。`smart-agent` 查看控制台日志，在 `script` 目录执行：
+### 5. 看到什么算成功
 
-```bash
-docker compose logs -f smart-agent
-```
+- [ ] `docker compose ps` 中核心服务都是运行状态
+- [ ] 分机 `1001` 注册成功
+- [ ] 拨打 `1000` 能听到 AI 开场白
+- [ ] 说一句话，AI 能回应
+- [ ] `script/logs/aicc/` 有本轮通话日志
+- [ ] 外呼接口返回 `202`，软电话能振铃
 
-更多使用与配置说明见[使用文档](https://qidiangk.com/docs)。
+### 6. 卡住了先查
 
-### 集成到已有项目
+| 现象 | 先查 |
+| --- | --- |
+| 分机注册失败 | 5060/UDP 是否放行、用户名密码、`pjsip.conf` |
+| 能振铃但没声音 | RTP 端口、`external_media_address`、NAT、`ulaw`/`alaw` |
+| AI 不说话 | `DemoConfig` 模型 Key / endpoint、`docker compose logs -f smart-agent` |
+| 外呼失败 | 主叫号码、中继名称、线路并发、SIP 响应码 |
+| 找不到日志 | `script/logs/aicc/`、`docker compose logs -f smart-agent` |
+
+更多线路、模型和部署配置见[使用文档](https://qidiangk.com/docs)；SIP 排障可先看 [SIP 检查清单](https://qidiangk.com/resources/sip-checklist)。
+
+## 集成到已有项目
 
 运行环境：**Java 21、Spring Boot 3.5.8**。引入依赖、配置服务、声明一个 Bean 即可接入。
 
@@ -264,8 +304,6 @@ public class VoiceConfiguration {
 
 ## 开源版与商业版
 
-开源版提供可自行扩展的语音链路，适合验证方案、集成和二次开发；商业标准版补齐智能体工作台、批量外呼、人工坐席、运营看板和权限体系，交付前后端与语音服务源码并永久更新；企业授权版包含商业标准版全部能力，增加盖章授权书、多项目授权范围约定和私有化交付协助。
-
 | 能力 | 开源版 | 商业标准版 |
 | --- | --- | --- |
 | 电话接入 | SIP / Asterisk，通过配置文件管理线路 | 后台管理 SIP 线路和来电智能体 |
@@ -276,8 +314,6 @@ public class VoiceConfiguration {
 | 运营复盘 | 自行接入记录系统 | 通话记录、录音回放、对话文本与看板 |
 | 权限体系 | 自行开发 | 租户、组织、用户和角色权限 |
 | 交付方式 | Apache-2.0 源码 | 前后端与语音服务源码，永久更新 |
-
-商业版按使用主体、授权范围和交付需求报价，不公开精确报价；具体交付模块与授权范围以采购确认内容为准。企业授权版和渠道合作见[官网渠道合作页](https://qidiangk.com/partners)，商业版能力对照见[官网定价页](https://qidiangk.com/pricing)。
 
 ## 常见问题
 

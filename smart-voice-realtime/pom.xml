@@ -63,4 +63,16 @@
             <version>${spring-boot.version}</version>
         </dependency>
     </dependencies>
+    <repositories>
+        <repository>
+            <id>project-local</id>
+            <url>file:///${project.basedir}/../repo</url>
+            <releases>
+                <enabled>true</enabled>
+            </releases>
+            <snapshots>
+                <enabled>false</enabled>
+            </snapshots>
+        </repository>
+    </repositories>
 </project>
