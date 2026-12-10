@@ -30,8 +30,6 @@ python benchmark/ai/measure_first_sentence.py --runs 20 --warmup 2
 - `first-sentence-summary.json`
 - `fixture-question.wav`
 
-API Key 只从环境变量读取，不写入结果文件。
-
 ## 对应文章
 
 https://qidiangk.com/resources/sip-benchmark-100-calls
