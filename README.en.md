@@ -10,7 +10,6 @@
 
 <p align="center">
   SIP telephony, real-time ASR / LLM / TTS conversations, visual IVR, outbound campaigns, knowledge base, human agents, and private deployment.<br />
-  Add a dependency and declare one Bean to bring AI voice calling to your Spring Boot application.
 </p>
 
 <p align="center">
@@ -46,7 +45,7 @@
 
 **SmartCall** is an Apache-2.0 open-source AI customer service contact center and an embeddable AI voice calling framework for Spring Boot. It brings SIP telephony, Asterisk call control, LiveKit real-time audio, ASR, LLM, TTS, visual IVR, outbound campaigns, knowledge base, and human agents into one engineering stack. It fits customer service, phone inquiries, follow-up calls, notifications, and private deployment.
 
-Embed it in an existing monolith or microservice and keep your business systems. The framework handles telephony, sessions, and model interaction so you can focus on conversation design, tools, and business logic.
+Run SmartCall as a standalone contact center, or embed it in an existing monolith or microservice and keep your business systems. The framework handles telephony, sessions, and model interaction so you can focus on conversation design, tools, and business logic.
 
 Keywords: open-source AI contact center, AI customer service, SIP contact center, Asterisk, LiveKit, Java 21, Spring Boot 3, visual IVR, AI outbound, private deployment, Apache-2.0.
 
@@ -54,6 +53,7 @@ Keywords: open-source AI contact center, AI customer service, SIP contact center
 
 - **Not a demo-only project**: SIP telephony, real-time voice, model adapters, tool calls, and human transfer live in one runnable path, so you can complete a real call by following the docs.
 - **Fits an existing Spring Boot app**: add the `smart-voice-realtime` dependency and declare one session configuration Bean to bring AI voice calling into your business system without rebuilding the architecture.
+- **Runs as a standalone contact center**: Docker Compose starts the example and its dependencies with one command; once configured, it answers and dials calls without embedding into your own application.
 - **Complete telephony path**: Asterisk handles call control, LiveKit handles real-time audio, and ASR / LLM / TTS can be combined across providers, with custom adapters and OpenAI-compatible endpoints.
 - **Business can join the call**: tool calls, session variables, turn interceptors, recording hooks, and transfer APIs connect orders, tickets, knowledge bases, and human seats to the same call.
 - **Clear data boundary**: private deployment keeps recordings, transcripts, and customer data on your own servers or object storage.
