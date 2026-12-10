@@ -2,7 +2,7 @@
   <img src="docs/images/logo.png" alt="SmartCall Logo" width="200" />
 </p>
 
-<h1 align="center">SmartCall · AI 客服呼叫中心系统</h1>
+<h1 align="center">SmartCall · AI 客服呼叫中心</h1>
 
 <p align="center">
   <strong>基于 Java 21 + Spring Boot 3 + Asterisk + LiveKit 的开源 AI 客服呼叫中心</strong>
@@ -47,13 +47,13 @@
 
 SmartCall 既可以作为独立的呼叫中心系统直接部署使用，也可以集成到现有单体应用或微服务中，复用已有业务系统。电话接入、会话管理和模型交互交给框架，业务侧只需专注话术、工具和服务逻辑。
 
-关键词：开源 AI 呼叫中心、AI 客服、SIP 呼叫中心、Asterisk、LiveKit、Java 21、Spring Boot 3、智能 IVR、AI 外呼、私有化部署、Apache-2.0。
+关键词：开源 AI 呼叫中心、AI 客服、SIP 呼叫中心、Asterisk、LiveKit、Java 21、Spring Boot 3、智能 IVR、AI 外呼、开箱即用、一键部署、私有化部署、Apache-2.0。
 
 ## 为什么选择 SmartCall
 
 - **不是只能演示的 Demo**：SIP 接入、实时语音、模型适配、工具调用和转人工在同一条可运行链路里，按文档能跑通一通真实电话。
 - **能嵌进现有 Spring Boot 项目**：引入 `smart-voice-realtime` 依赖、声明一个会话配置 Bean，就能让已有业务系统拥有 AI 语音通话能力，不必另起一套架构。
-- **能直接当呼叫中心系统用**：Docker Compose 一键启动示例及依赖服务，配置就绪即可接听来电、发起外呼。
+- **开箱即用，能直接当呼叫中心系统用**：Docker Compose 一条命令拉起 Asterisk、LiveKit、Redis 和示例应用，测试分机 `1001`、开场白和呼叫链路已预置，填入模型 Key 即可接听来电、发起外呼。
 - **电话链路完整**：Asterisk 负责呼叫控制，LiveKit 负责实时音频，ASR / LLM / TTS 可跨厂商组合，也支持自定义适配器和 OpenAI 兼容接口。
 - **业务能接进来**：工具调用、会话变量、意图拦截、轮次记录和转接接口，把订单、工单、知识库和人工坐席接进同一通电话。
 - **数据边界清楚**：支持私有化部署，录音、转写和客户资料保存在自己的服务器或对象存储里。
@@ -320,6 +320,10 @@ public class VoiceConfiguration {
 **Q：开源版可以商用吗？**
 
 可以。开源版采用 Apache-2.0 许可，允许商用、修改和分发，需遵守许可证并保留版权及许可声明。具体合规要求建议由企业法务按实际使用方式确认。
+
+**Q：SmartCall 是开箱即用的吗？**
+
+基础服务和示例开箱即用：`docker compose up -d` 一键启动全部依赖，测试分机、开场白和呼叫链路已预置。只需填入 ASR / LLM / TTS 的 Key，并把 Asterisk 外部地址改为部署机 IP，首次构建约 20-30 分钟即可打通第一通电话；不想本地部署，可直接登录在线演示体验。
 
 **Q：跑通第一通电话需要准备什么？**
 

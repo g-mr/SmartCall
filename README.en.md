@@ -47,13 +47,13 @@
 
 Run SmartCall as a standalone contact center, or embed it in an existing monolith or microservice and keep your business systems. The framework handles telephony, sessions, and model interaction so you can focus on conversation design, tools, and business logic.
 
-Keywords: open-source AI contact center, AI customer service, SIP contact center, Asterisk, LiveKit, Java 21, Spring Boot 3, visual IVR, AI outbound, private deployment, Apache-2.0.
+Keywords: open-source AI contact center, AI customer service, SIP contact center, Asterisk, LiveKit, Java 21, Spring Boot 3, visual IVR, AI outbound, out-of-the-box, one-command deployment, private deployment, Apache-2.0.
 
 ## Why SmartCall
 
 - **Not a demo-only project**: SIP telephony, real-time voice, model adapters, tool calls, and human transfer live in one runnable path, so you can complete a real call by following the docs.
 - **Fits an existing Spring Boot app**: add the `smart-voice-realtime` dependency and declare one session configuration Bean to bring AI voice calling into your business system without rebuilding the architecture.
-- **Runs as a standalone contact center**: Docker Compose starts the example and its dependencies with one command; once configured, it answers and dials calls without embedding into your own application.
+- **Out-of-the-box standalone contact center**: one Docker Compose command starts Asterisk, LiveKit, Redis, and the example app, with test extension `1001`, a greeting, and the call path preconfigured; fill in your model API keys and it answers and dials calls.
 - **Complete telephony path**: Asterisk handles call control, LiveKit handles real-time audio, and ASR / LLM / TTS can be combined across providers, with custom adapters and OpenAI-compatible endpoints.
 - **Business can join the call**: tool calls, session variables, turn interceptors, recording hooks, and transfer APIs connect orders, tickets, knowledge bases, and human seats to the same call.
 - **Clear data boundary**: private deployment keeps recordings, transcripts, and customer data on your own servers or object storage.
@@ -282,6 +282,10 @@ public class VoiceConfiguration {
 **Can I use the open-source edition commercially?**
 
 Yes. It is licensed under Apache-2.0, which permits commercial use, modification, and distribution as long as you follow the license and retain copyright and license notices. Ask your legal team to confirm compliance for your specific use.
+
+**Is SmartCall out of the box?**
+
+The infrastructure and example are: `docker compose up -d` starts every dependency with one command, and the test extension, greeting, and call path are preconfigured. Fill in your ASR / LLM / TTS keys and set the Asterisk external addresses to the deployment machine's IP; the first build takes about 20-30 minutes to complete the first call. To skip deployment, sign in to the live demo.
 
 **What do I need to complete the first call?**
 
