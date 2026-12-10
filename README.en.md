@@ -17,10 +17,10 @@
   <a href="https://qidiangk.com">Website</a> ·
   <a href="https://smartcall.qidiangk.com">Live Demo</a> ·
   <a href="#quickstart">Quickstart</a> ·
+  <a href="benchmark/README.md">Benchmark</a> ·
   <a href="https://qidiangk.com/docs">Documentation</a> ·
   <a href="https://gitee.com/gdzWork/SmartCall">Gitee</a> ·
   <a href="https://github.com/g-mr/SmartCall">GitHub</a> ·
-  <a href="https://qidiangk.com/pricing">Commercial Source</a> ·
   <a href="README.md">中文</a>
 </p>
 
