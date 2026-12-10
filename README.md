@@ -2,14 +2,14 @@
   <img src="docs/images/logo.png" alt="SmartCall Logo" width="200" />
 </p>
 
-<h1 align="center">SmartCall · AI 客服呼叫中心</h1>
+<h1 align="center">SmartCall · 开源 AI 客服呼叫中心系统</h1>
 
 <p align="center">
-  <strong>基于 Java 21 + Spring Boot 3 + Asterisk + LiveKit 的开源 AI 客服呼叫中心</strong>
+  <strong>基于 Java 21 + Spring Boot 3 + Asterisk + LiveKit 的一键部署开源 AI 呼叫中心系统，也可作为语音通话框架嵌入已有应用</strong>
 </p>
 
 <p align="center">
-  支持 SIP 电话接入、ASR / LLM / TTS 实时对话、智能 IVR、批量外呼、知识库、人工坐席与私有化部署。<br />
+  SIP 电话接入、ASR / LLM / TTS 实时对话、呼入外呼、转人工、记录接口与私有化部署。
 </p>
 
 <p align="center">
@@ -43,17 +43,20 @@
 
 ## 项目简介
 
-**SmartCall** 是一个 Apache-2.0 开源的 AI 客服呼叫中心，也是一套可嵌入 Spring Boot 的 AI 语音通话框架。它把 SIP 电话接入、Asterisk 呼叫控制、LiveKit 实时音频、ASR、LLM、TTS、智能 IVR、批量外呼、知识库和人工坐席放在同一条工程链路里，适合智能客服、电话咨询、业务回访、通知提醒和私有化部署。
+**SmartCall** 是一个 Apache-2.0 开源的 AI 客服呼叫中心系统：Docker Compose 一键拉起 Asterisk、LiveKit、语音 Agent 与呼叫应用全链路，配置就绪即可接听 AI 来电，支持呼入外呼、转人工和对话记录接口。核心同时是一套可嵌入 Spring Boot 的 AI 语音通话框架，仓库包含四部分：语音通话框架 `smart-voice-realtime`、Asterisk 电话集成 `smart-voice-asterisk`、基于 LiveKit Agents 的 Python 语音 Agent，以及开箱即用的呼叫应用 `smart-demo` 与部署脚本。SIP 电话接入、呼叫控制、实时音频和 ASR / LLM / TTS 在同一条工程链路里，适合智能客服、电话咨询、业务回访、通知提醒和私有化部署。
 
-SmartCall 既可以作为独立的呼叫中心系统直接部署使用，也可以集成到现有单体应用或微服务中，复用已有业务系统。电话接入、会话管理和模型交互交给框架，业务侧只需专注话术、工具和服务逻辑。
+两种用法：作为独立的呼叫中心系统直接部署，配置就绪即可接听来电、发起外呼，通过配置文件和 API 管理线路与会话；或引入 `smart-voice-realtime` 依赖集成到现有单体应用或微服务，复用已有业务系统。电话接入、会话管理和模型交互交给框架，业务侧只需专注话术、工具和服务逻辑。
 
-关键词：开源 AI 呼叫中心、AI 客服、SIP 呼叫中心、Asterisk、LiveKit、Java 21、Spring Boot 3、智能 IVR、AI 外呼、开箱即用、一键部署、私有化部署、Apache-2.0。
+开源版是可部署即用的呼叫中心系统，采用 headless 形态：不含 Web 管理后台，通过配置文件和 API 管理；商业版在同一内核上增加管理后台、拖拽 IVR 编辑器、批量外呼任务和人工坐席工作台，详见下方[对比表](#开源版与商业版)。
+
+关键词：开源 AI 呼叫中心、AI 呼叫中心系统、AI 客服、AI 语音通话框架、SIP 呼叫中心、Asterisk、LiveKit、Java 21、Spring Boot 3、智能 IVR、AI 外呼、开箱即用、一键部署、私有化部署、Apache-2.0。
 
 ## 为什么选择 SmartCall
 
 - **不是只能演示的 Demo**：SIP 接入、实时语音、模型适配、工具调用和转人工在同一条可运行链路里，按文档能跑通一通真实电话。
+- **性能有公开基准**：实测首句响应延迟 p50 777ms、p95 883ms，SIP 建立约 10ms，100 通 20cps 压测零失败，脚本公开可复现（[Benchmark](benchmark/README.md)）。
 - **能嵌进现有 Spring Boot 项目**：引入 `smart-voice-realtime` 依赖、声明一个会话配置 Bean，就能让已有业务系统拥有 AI 语音通话能力，不必另起一套架构。
-- **开箱即用，能直接当呼叫中心系统用**：Docker Compose 一条命令拉起 Asterisk、LiveKit、Redis 和示例应用，测试分机 `1001`、开场白和呼叫链路已预置，填入模型 Key 即可接听来电、发起外呼。
+- **开箱即用，能直接当呼叫中心系统用**：Docker Compose 一条命令拉起 Asterisk、LiveKit、Redis 和示例应用，测试分机 `1001`、开场白和呼叫链路已预置，填入模型 Key、配好部署机 IP 即可接听来电、发起外呼。
 - **电话链路完整**：Asterisk 负责呼叫控制，LiveKit 负责实时音频，ASR / LLM / TTS 可跨厂商组合，也支持自定义适配器和 OpenAI 兼容接口。
 - **业务能接进来**：工具调用、会话变量、意图拦截、轮次记录和转接接口，把订单、工单、知识库和人工坐席接进同一通电话。
 - **数据边界清楚**：支持私有化部署，录音、转写和客户资料保存在自己的服务器或对象存储里。
@@ -63,7 +66,6 @@ SmartCall 既可以作为独立的呼叫中心系统直接部署使用，也可�
 - **接入简单**：Spring Boot 自动装配，一个会话配置 Bean 即可接听来电。
 - **自然对话**：流式 ASR → LLM → TTS，支持语音打断、误打断恢复与静默引导，可选开启回声消除和 LLM / TTS 预生成。
 - **防旁人打断**：可选开启目标说话人提取，通话中自动注册主叫声纹，只响应主叫语音，旁人交谈不触发打断与误识别。
-- **智能 IVR**：拖拽式流程编排，支持语音播放、DTMF 收号、ASR、意图识别、条件分支、HTTP 服务、脚本、转人工和子流程，适合把电话流程做成可视化、可维护的业务编排。
 - **按通定制**：每通电话可独立配置模型、音色、提示词和开场语，灵活适配客服、咨询、回访等业务话术。
 - **模型灵活**：内置百炼、DeepSeek、阿里云 NLS、豆包 TTS 及 OpenAI 兼容 LLM 等适配，可跨厂商组合，支持自定义适配器和兼容协议的自建模型服务。
 - **呼入外呼**：支持来电应答、主动外呼及挂断；可转接队列或指定目标，转接结束后按需恢复 AI 对话。
@@ -74,28 +76,42 @@ SmartCall 既可以作为独立的呼叫中心系统直接部署使用，也可�
 ## 适用场景
 
 - **智能客服**：呼入接待、业务咨询、订单查询、售后处理、投诉分流。
-- **AI 外呼**：回访、通知、预约确认、名单清洗后的批量外呼。
-- **智能 IVR**：按按键、意图、条件分支和业务接口编排电话流程。
+- **AI 外呼**：回访、通知、预约确认；开源版提供单通外呼 API，批量任务排期在商业版。
+- **智能 IVR**：按按键、意图、条件分支和业务接口编排电话流程（拖拽编辑器在商业版）。
 - **知识库问答**：把产品资料、售后政策、业务文档接入智能体。
-- **人工坐席**：AI 先接待，复杂问题转人工，保留通话记录和录音。
+- **人工坐席**：AI 先接待，复杂问题转人工，保留通话记录和录音；坐席工作台在商业版。
 - **私有化部署**：金融、政务、医疗、教育、企业服务等对数据边界有要求的场景。
 
-## 在线演示
+## 在线演示（商业版后台）
 
 - 地址：https://smartcall.qidiangk.com
-- 登录页已预填演示账号，直接登录即可体验智能体、线路、外呼任务、通话记录和坐席配置。
+- 登录页已预填演示账号，直接登录即可体验商业版管理后台：智能体、线路、外呼任务、通话记录和坐席配置。
+- 开源版部署后通过电话、外呼 API 和会话配置 Bean 交互，不含管理界面。
 
 ## 技术栈
 
-- **后端**：Java 21、Spring Boot 3、MyBatis-Flex、MySQL、Redis
+- **后端框架**：Java 21、Spring Boot 3、Redis（跨实例路由按需启用）
 - **电话与实时音频**：Asterisk、SIP / RTP、LiveKit、WebSocket
 - **AI 链路**：ASR、LLM、TTS、目标说话人提取、回声消除
-- **前端**：Vue 3、Vite、TypeScript
-- **部署**：Docker Compose、单体 / 微服务
+- **语音 Agent**：Python 3.11+、LiveKit Agents、ONNX 本地推理（VAD、目标说话人提取）
+- **部署**：Docker Compose、单体 / 微服务 / 多实例
+- **商业版**：Vue 3 + Vite + TypeScript 前端，MyBatis-Flex + MySQL 持久化
 
-## 可视化 IVR 流程编排
+## 性能基准
 
-SmartCall 的智能 IVR 不是把话术写死在代码里，而是用拖拽式流程把电话业务串起来：
+实测数据（2026-12-10，本地 Docker 环境，脚本公开可复现）：
+
+| 指标 | 结果 |
+| --- | --- |
+| 首句响应延迟（SIP + ASR 收尾 + TTS 首包） | p50 **777ms** / p95 **883ms** |
+| SIP 建立延迟（INVITE→200） | 约 **10ms** |
+| 并发压测 | 100 通、20 cps、最大并发 30，**零失败** |
+
+真实电话实测 AI 响应约 1 秒。完整报告、复现脚本与适用边界见 [benchmark](benchmark/README.md)；生产线路、RTP 丢包与高并发需单独验证。
+
+## 可视化 IVR 流程编排（商业版）
+
+商业版管理后台内置拖拽式 IVR 编辑器，构建在与开源版相同的呼叫控制与实时会话链路之上，把电话业务串成可维护的流程：
 
 - 画布上拖拽节点、连线，配置条件分支和子流程。
 - 支持语音播放、DTMF 收号、ASR 收听、意图识别、智能体对话、HTTP 服务、脚本、变量赋值、短信、转人工和挂断。
@@ -306,7 +322,9 @@ public class VoiceConfiguration {
 
 | 能力 | 开源版 | 商业标准版 |
 | --- | --- | --- |
+| 系统形态 | 一键部署的 headless 呼叫中心系统，配置 + API 驱动 | 同一内核加 Web 管理后台与工作台 |
 | 电话接入 | SIP / Asterisk，通过配置文件管理线路 | 后台管理 SIP 线路和来电智能体 |
+| 智能 IVR | 呼叫控制与实时会话接口，自行编排 | 拖拽流程编辑器、节点编排与子流程 |
 | 实时语音 | LiveKit 引擎与示例代码 | 智能体工作台配置模型、音色、开场白 |
 | 企业知识 | 提供扩展接口，自行接入知识源 | MaxKB 或自定义 HTTP 知识源 |
 | 批量外呼 | 单通外呼 API 示例 | 名单导入、任务排期、并发控制、失败重呼 |
@@ -317,6 +335,10 @@ public class VoiceConfiguration {
 
 ## 常见问题
 
+**Q：SmartCall 是什么？**
+
+SmartCall 是一个 Apache-2.0 开源的 AI 客服呼叫中心系统（Java 21 + Spring Boot 3 + Asterisk + LiveKit）：Docker Compose 一键部署，配置就绪即可接听 AI 来电，支持呼入外呼、转人工和对话记录。核心同时是可嵌入 Spring Boot 的语音通话框架，能作为依赖集成到已有 Java 应用。开源版不含 Web 管理后台；商业版增加管理后台、拖拽 IVR 和批量外呼任务。
+
 **Q：开源版可以商用吗？**
 
 可以。开源版采用 Apache-2.0 许可，允许商用、修改和分发，需遵守许可证并保留版权及许可声明。具体合规要求建议由企业法务按实际使用方式确认。
@@ -325,6 +347,14 @@ public class VoiceConfiguration {
 
 基础服务和示例开箱即用：`docker compose up -d` 一键启动全部依赖，测试分机、开场白和呼叫链路已预置。只需填入 ASR / LLM / TTS 的 Key，并把 Asterisk 外部地址改为部署机 IP，首次构建约 20-30 分钟即可打通第一通电话；不想本地部署，可直接登录在线演示体验。
 
+**Q：SmartCall 和 jambonz、pipecat、LiveKit Agents 有什么区别？**
+
+SmartCall 面向 Java / Spring Boot 技术栈，SIP / Asterisk 电话链路完整，内置转人工、工具调用和轮次拦截等业务接口，适合已有 Java 业务系统的团队。jambonz 是 Node.js 的 SIP 应用平台；pipecat 和 LiveKit Agents 是 Python 语音 Agent 框架——SmartCall 的 Agent 层正构建在 LiveKit Agents 之上，在其上补齐了 SIP 电话接入、Java 呼叫控制和业务编排。
+
+**Q：SmartCall 和 FreeAICC、FreeIPCC、easycallcenter365 等国产开源呼叫中心有什么区别？**
+
+主要差异在电话内核与集成形态：FreeIPCC、FreeAICC（脱胎于 FreeIPCC）和 easycallcenter365 基于 FreeSWITCH / OpenSIPS 体系，FreeIPCC / FreeAICC 还覆盖工单、在线客服等多渠道场景；SmartCall 基于 Asterisk + LiveKit，Agent 层构建在 LiveKit Agents 之上，核心同时是可嵌入 Spring Boot 的框架，能作为依赖集成到已有 Java 应用，并公开可复现的 SIP 与首句延迟基准。选型建议按团队技术栈（Asterisk vs FreeSWITCH）、是否需要嵌入式集成和私有化要求评估，各项目都在快速演进，以各自仓库为准。
+
 **Q：跑通第一通电话需要准备什么？**
 
 Java 21、Maven、Docker 和 Docker Compose，加上一套可用的 ASR / LLM / TTS 服务和测试 SIP 软电话。按下方“快速开始”启动示例，用分机 `1001` 拨一个两位以上号码即可进入 AI 对话。
@@ -332,6 +362,10 @@ Java 21、Maven、Docker 和 Docker Compose，加上一套可用的 ASR / LLM / 
 **Q：支持哪些模型和语音服务？**
 
 内置百炼、DeepSeek、阿里云 NLS、豆包 TTS 及 OpenAI 兼容 LLM 等适配，可跨厂商组合；也支持自定义适配器和兼容协议的自建模型服务。
+
+**Q：开源版有管理后台吗？**
+
+开源版是 headless 系统，不含 Web 管理后台：通过配置文件管理线路与会话，通过 API 外呼和转接，部署即可接听来电。商业版提供完整管理后台：智能体工作台、线路管理、批量外呼、通话记录看板和坐席配置，可先通过在线演示体验。
 
 **Q：开源版和商业版怎么选？**
 
