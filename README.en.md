@@ -130,12 +130,15 @@ The commercial back office includes a drag-and-drop IVR editor built on the same
 
 ## Architecture
 
+![SmartCall architecture](docs/images/architecture.en.png)
+
+<details>
+<summary><strong>Architecture diagram mermaid source</strong></summary>
+
 ```mermaid
 flowchart TB
-    subgraph App["Your Spring Boot application · monolith / microservice"]
-        Config["One session configuration Bean"] --> SmartCall["SmartCall framework · session orchestration and call control (session authority)"]
-        Business["Business APIs / tools / turn records"] <--> SmartCall
-    end
+    Config["One session configuration Bean"] --> SmartCall["SmartCall framework · session orchestration and call control (session authority)"]
+    Business["Business APIs / tools / turn records"] <--> SmartCall
     Phone["Phone / SIP extension"] <-->|"SIP / RTP"| Asterisk["Asterisk"]
     Asterisk <-->|"FastAGI / AMI · call control / transfer"| SmartCall
     SmartCall -.->|"Optional"| Redis["Redis · session directory / cross-instance routing"]
@@ -148,6 +151,8 @@ flowchart TB
     SmartCall <-->|"WSS control · config / events / tools / PCM archive"| Agent
     Agent <--> Models["ASR / LLM / TTS · combine or extend"]
 ```
+
+</details>
 
 SmartCall (Java) is the session authority in both execution modes, handling call control and business orchestration; each call picks one via `ExecutionMode`:
 

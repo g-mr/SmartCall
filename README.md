@@ -126,12 +126,15 @@
 
 ## 系统架构
 
+![SmartCall 系统架构](docs/images/architecture.png)
+
+<details>
+<summary><strong>架构图 mermaid 源码</strong></summary>
+
 ```mermaid
 flowchart TB
-    subgraph App["你的 Spring Boot 应用 · 单体 / 微服务"]
-        Config["一个会话配置 Bean"] --> SmartCall["SmartCall 框架 · 会话编排与呼叫控制（会话权威）"]
-        Business["业务接口 / 工具调用 / 轮次记录"] <--> SmartCall
-    end
+    Config["一个会话配置 Bean"] --> SmartCall["SmartCall 框架 · 会话编排与呼叫控制（会话权威）"]
+    Business["业务接口 / 工具调用 / 轮次记录"] <--> SmartCall
     Phone["电话 / SIP 分机"] <-->|"SIP / RTP"| Asterisk["Asterisk"]
     Asterisk <-->|"FastAGI / AMI · 呼叫控制 / 转人工"| SmartCall
     SmartCall -.->|"按需启用"| Redis["Redis · 会话目录 / 跨实例路由"]
@@ -144,6 +147,8 @@ flowchart TB
     SmartCall <-->|"WSS 控制通道 · 配置 / 事件 / 工具 / PCM 留档"| Agent
     Agent <--> Models["ASR / LLM / TTS · 可组合与自定义扩展"]
 ```
+
+</details>
 
 SmartCall（Java）在两种执行模式下都是会话权威，负责电话控制与业务编排；每通电话按 `ExecutionMode` 选择其一：
 
