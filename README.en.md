@@ -136,30 +136,17 @@ flowchart TB
         Config["One session configuration Bean"] --> SmartCall["SmartCall framework · session orchestration and call control (session authority)"]
         Business["Business APIs / tools / turn records"] <--> SmartCall
     end
-
     Phone["Phone / SIP extension"] <-->|"SIP / RTP"| Asterisk["Asterisk"]
     Asterisk <-->|"FastAGI / AMI · call control / transfer"| SmartCall
     SmartCall -.->|"Optional"| Redis["Redis · session directory / cross-instance routing"]
-
-    subgraph Duplex["JAVA_REALTIME mode · end-to-end duplex (in the Java process)"]
-        JavaMedia["Java media pipeline · resample / barge-in / archiving / target-speaker extraction"]
-        RTModel["Realtime model · end-to-end listen-think-speak"]
-        JavaMedia <--> RTModel
-    end
-
-    subgraph Cascade["PYTHON_AGENT mode · cascaded ASR → LLM → TTS"]
-        LiveKit["LiveKit Server · room / agent dispatch signaling"]
-        Agent["Python Agent · LiveKit Agents"]
-        Models["ASR / LLM / TTS · combine or extend"]
-        LiveKit -->|"Dispatch / join"| Agent
-        Agent <--> Models
-    end
-
-    Asterisk <-->|"AudioSocket · TCP 8kHz PCM"| JavaMedia
-    Asterisk <-->|"AudioSocket · TCP 8kHz PCM"| Agent
+    Asterisk <-->|"AudioSocket · TCP 8kHz PCM"| JavaMedia["JAVA_REALTIME · Java media pipeline: resample / barge-in / archiving / target-speaker extraction"]
+    JavaMedia <--> RTModel["Realtime model · end-to-end listen-think-speak"]
     SmartCall --> JavaMedia
-    SmartCall -->|"Rooms / dispatch"| LiveKit
+    SmartCall -->|"Rooms / dispatch"| LiveKit["LiveKit Server · room / agent dispatch signaling"]
+    LiveKit -->|"Dispatch / join"| Agent["PYTHON_AGENT · Python Agent (LiveKit Agents)"]
+    Asterisk <-->|"AudioSocket · TCP 8kHz PCM"| Agent
     SmartCall <-->|"WSS control · config / events / tools / PCM archive"| Agent
+    Agent <--> Models["ASR / LLM / TTS · combine or extend"]
 ```
 
 SmartCall (Java) is the session authority in both execution modes, handling call control and business orchestration; each call picks one via `ExecutionMode`:

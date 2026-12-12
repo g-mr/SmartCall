@@ -132,30 +132,17 @@ flowchart TB
         Config["一个会话配置 Bean"] --> SmartCall["SmartCall 框架 · 会话编排与呼叫控制（会话权威）"]
         Business["业务接口 / 工具调用 / 轮次记录"] <--> SmartCall
     end
-
     Phone["电话 / SIP 分机"] <-->|"SIP / RTP"| Asterisk["Asterisk"]
     Asterisk <-->|"FastAGI / AMI · 呼叫控制 / 转人工"| SmartCall
     SmartCall -.->|"按需启用"| Redis["Redis · 会话目录 / 跨实例路由"]
-
-    subgraph Duplex["JAVA_REALTIME 模式 · 端对端双工（Java 进程内）"]
-        JavaMedia["Java 媒体管道 · 重采样 / 打断 / 留档 / 目标说话人提取"]
-        RTModel["Realtime 模型 · 端到端听-想-说"]
-        JavaMedia <--> RTModel
-    end
-
-    subgraph Cascade["PYTHON_AGENT 模式 · 级联 ASR → LLM → TTS"]
-        LiveKit["LiveKit Server · 房间 / Agent 派发信令"]
-        Agent["Python Agent · LiveKit Agents"]
-        Models["ASR / LLM / TTS · 可组合与自定义扩展"]
-        LiveKit -->|"派发 / 进房"| Agent
-        Agent <--> Models
-    end
-
-    Asterisk <-->|"AudioSocket · TCP 8kHz PCM"| JavaMedia
-    Asterisk <-->|"AudioSocket · TCP 8kHz PCM"| Agent
+    Asterisk <-->|"AudioSocket · TCP 8kHz PCM"| JavaMedia["JAVA_REALTIME · Java 媒体管道：重采样 / 打断 / 留档 / 目标说话人提取"]
+    JavaMedia <--> RTModel["Realtime 模型 · 端到端听-想-说"]
     SmartCall --> JavaMedia
-    SmartCall -->|"建房 / 派发"| LiveKit
+    SmartCall -->|"建房 / 派发"| LiveKit["LiveKit Server · 房间 / Agent 派发信令"]
+    LiveKit -->|"派发 / 进房"| Agent["PYTHON_AGENT · Python Agent（LiveKit Agents）"]
+    Asterisk <-->|"AudioSocket · TCP 8kHz PCM"| Agent
     SmartCall <-->|"WSS 控制通道 · 配置 / 事件 / 工具 / PCM 留档"| Agent
+    Agent <--> Models["ASR / LLM / TTS · 可组合与自定义扩展"]
 ```
 
 SmartCall（Java）在两种执行模式下都是会话权威，负责电话控制与业务编排；每通电话按 `ExecutionMode` 选择其一：
