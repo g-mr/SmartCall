@@ -132,34 +132,12 @@ The commercial back office includes a drag-and-drop IVR editor built on the same
 
 ![SmartCall architecture](docs/images/architecture.en.png)
 
-<details>
-<summary><strong>Architecture diagram mermaid source</strong></summary>
-
-```mermaid
-flowchart TB
-    Config["One session configuration Bean"] --> SmartCall["SmartCall framework · session orchestration and call control (session authority)"]
-    Business["Business APIs / tools / turn records"] <--> SmartCall
-    Phone["Phone / SIP extension"] <-->|"SIP / RTP"| Asterisk["Asterisk"]
-    Asterisk <-->|"FastAGI / AMI · call control / transfer"| SmartCall
-    SmartCall -.->|"Optional"| Redis["Redis · session directory / cross-instance routing"]
-    Asterisk <-->|"AudioSocket · TCP 8kHz PCM"| JavaMedia["JAVA_REALTIME · Java media pipeline: resample / barge-in / archiving / target-speaker extraction"]
-    JavaMedia <--> RTModel["Realtime model · end-to-end listen-think-speak"]
-    SmartCall --> JavaMedia
-    SmartCall -->|"Rooms / dispatch"| LiveKit["LiveKit Server · room / agent dispatch signaling"]
-    LiveKit -->|"Dispatch / join"| Agent["PYTHON_AGENT · Python Agent (LiveKit Agents)"]
-    Asterisk <-->|"AudioSocket · TCP 8kHz PCM"| Agent
-    SmartCall <-->|"WSS control · config / events / tools / PCM archive"| Agent
-    Agent <--> Models["ASR / LLM / TTS · combine or extend"]
-```
-
-</details>
-
 SmartCall (Java) is the session authority in both execution modes, handling call control and business orchestration; each call picks one via `ExecutionMode`:
 
 - **PYTHON_AGENT · cascaded**: LiveKit only does room creation and agent dispatch signaling, not call audio. The Python Agent (built on LiveKit Agents) runs ASR → LLM → TTS and exchanges config / events / tools / PCM archives with Java over a single WSS control channel.
 - **JAVA_REALTIME · end-to-end duplex**: Java handles media in-process and connects to an end-to-end Realtime model, with no Python Agent or LiveKit.
 
-In both modes, call audio flows directly between Asterisk and the executor (Python Agent or Java media pipeline) over **AudioSocket (TCP · 8kHz PCM)** rather than through LiveKit SIP; Redis is optional for the framework's cross-instance routing.
+In both modes, call audio flows directly between Asterisk and the executor (Python Agent or Java media pipeline) over **AudioSocket (TCP · 8kHz PCM)**; Redis is optional for the framework's cross-instance routing.
 
 <a id="quickstart" name="quickstart"></a>
 

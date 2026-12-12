@@ -128,34 +128,12 @@
 
 ![SmartCall 系统架构](docs/images/architecture.png)
 
-<details>
-<summary><strong>架构图 mermaid 源码</strong></summary>
-
-```mermaid
-flowchart TB
-    Config["一个会话配置 Bean"] --> SmartCall["SmartCall 框架 · 会话编排与呼叫控制（会话权威）"]
-    Business["业务接口 / 工具调用 / 轮次记录"] <--> SmartCall
-    Phone["电话 / SIP 分机"] <-->|"SIP / RTP"| Asterisk["Asterisk"]
-    Asterisk <-->|"FastAGI / AMI · 呼叫控制 / 转人工"| SmartCall
-    SmartCall -.->|"按需启用"| Redis["Redis · 会话目录 / 跨实例路由"]
-    Asterisk <-->|"AudioSocket · TCP 8kHz PCM"| JavaMedia["JAVA_REALTIME · Java 媒体管道：重采样 / 打断 / 留档 / 目标说话人提取"]
-    JavaMedia <--> RTModel["Realtime 模型 · 端到端听-想-说"]
-    SmartCall --> JavaMedia
-    SmartCall -->|"建房 / 派发"| LiveKit["LiveKit Server · 房间 / Agent 派发信令"]
-    LiveKit -->|"派发 / 进房"| Agent["PYTHON_AGENT · Python Agent（LiveKit Agents）"]
-    Asterisk <-->|"AudioSocket · TCP 8kHz PCM"| Agent
-    SmartCall <-->|"WSS 控制通道 · 配置 / 事件 / 工具 / PCM 留档"| Agent
-    Agent <--> Models["ASR / LLM / TTS · 可组合与自定义扩展"]
-```
-
-</details>
-
 SmartCall（Java）在两种执行模式下都是会话权威，负责电话控制与业务编排；每通电话按 `ExecutionMode` 选择其一：
 
 - **PYTHON_AGENT · 级联**：LiveKit 只做建房与 Agent 派发信令、不承载通话音频，Python Agent（基于 LiveKit Agents）运行 ASR → LLM → TTS，与 Java 经单一 WSS 控制通道交换配置 / 事件 / 工具 / PCM 留档。
 - **JAVA_REALTIME · 端对端双工**：Java 进程内直接处理媒体并对接端到端 Realtime 模型，不经 Python Agent 与 LiveKit。
 
-两种模式的通话音频都由 Asterisk 经 **AudioSocket（TCP · 8kHz PCM）** 直连执行端（Python Agent 或 Java 媒体管道），不再经过 LiveKit SIP；框架的跨实例路由按需使用 Redis。
+两种模式的通话音频都由 Asterisk 经 **AudioSocket（TCP · 8kHz PCM）** 直连执行端（Python Agent 或 Java 媒体管道）；框架的跨实例路由按需使用 Redis。
 
 <a id="quickstart" name="quickstart"></a>
 
