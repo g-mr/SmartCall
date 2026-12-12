@@ -57,7 +57,7 @@ Keywords: open-source AI contact center, AI contact center system, AI customer s
 - **Public benchmarks**: measured first-sentence response latency p50 777ms / p95 883ms, SIP setup around 10ms, and a 100-call 20 cps load test with zero failures — scripts are public and reproducible ([Benchmark](benchmark/README.md)).
 - **Fits an existing Spring Boot app**: add the `smart-voice-realtime` dependency and declare one session configuration Bean to bring AI voice calling into your business system without rebuilding the architecture.
 - **Out-of-the-box standalone contact center**: one Docker Compose command starts Asterisk, LiveKit, Redis, and the example app, with test extension `1001`, a greeting, and the call path preconfigured; fill in your model API keys and set the deployment machine's IP, and it answers and dials calls.
-- **Complete telephony path**: Asterisk handles call control, LiveKit handles real-time audio, and ASR / LLM / TTS can be combined across providers, with custom adapters and OpenAI-compatible endpoints.
+- **Complete telephony path**: Asterisk handles call control, AudioSocket carries real-time audio, LiveKit handles agent room creation and dispatch, and ASR / LLM / TTS can be combined across providers, with custom adapters and OpenAI-compatible endpoints.
 - **Business can join the call**: tool calls, session variables, turn interceptors, recording hooks, and transfer APIs connect orders, tickets, knowledge bases, and human seats to the same call.
 - **Clear data boundary**: private deployment keeps recordings, transcripts, and customer data on your own servers or object storage.
 
@@ -86,7 +86,7 @@ Keywords: open-source AI contact center, AI contact center system, AI customer s
 - **Human agents**: AI first, transfer complex calls, and keep recordings and records; agent workspaces are in the commercial edition.
 - **Private deployment**: finance, government, healthcare, education, and enterprise scenarios with data-boundary requirements.
 
-## Live demo (commercial back office)
+## Live demo
 
 - URL: https://smartcall.qidiangk.com
 - The login page is prefilled with a demo account; sign in to explore the commercial back office: agents, trunks, outbound tasks, call records, and agent configuration.
@@ -95,11 +95,12 @@ Keywords: open-source AI contact center, AI contact center system, AI customer s
 ## Tech stack
 
 - **Backend framework**: Java 21, Spring Boot 3, Redis (optional, for cross-instance routing)
-- **Telephony and realtime audio**: Asterisk, SIP / RTP, LiveKit, WebSocket
+- **Telephony and realtime audio**: Asterisk, SIP / RTP, AudioSocket, LiveKit, WebSocket
 - **AI pipeline**: ASR, LLM, TTS, target speaker extraction, echo cancellation
 - **Voice Agent**: Python 3.11+, LiveKit Agents, local ONNX inference (VAD, target speaker extraction)
 - **Deployment**: Docker Compose, monolith / microservices / multiple instances
-- **Commercial edition**: Vue 3 + Vite + TypeScript frontend, MyBatis-Flex + MySQL persistence
+- **Frontend**: Vue 3 + Vite + TypeScript
+- **Persistence**：MyBatis-Flex + MySQL 
 
 ## Performance benchmarks
 
@@ -132,21 +133,41 @@ The commercial back office includes a drag-and-drop IVR editor built on the same
 ```mermaid
 flowchart TB
     subgraph App["Your Spring Boot application · monolith / microservice"]
-        Config["One session configuration Bean"] --> SmartCall["SmartCall · sessions and call control"]
+        Config["One session configuration Bean"] --> SmartCall["SmartCall framework · session orchestration and call control (session authority)"]
         Business["Business APIs / tools / turn records"] <--> SmartCall
     end
+
     Phone["Phone / SIP extension"] <-->|"SIP / RTP"| Asterisk["Asterisk"]
-    Asterisk <-->|"FastAGI / AMI · call control"| SmartCall
-    Asterisk <-->|"SIP / RTP · audio"| SIP["LiveKit SIP"]
-    SIP <--> LiveKit["LiveKit Server"]
-    LiveKit <-->|"Realtime audio"| Agent["Python Agent"]
+    Asterisk <-->|"FastAGI / AMI · call control / transfer"| SmartCall
+    SmartCall -.->|"Optional"| Redis["Redis · session directory / cross-instance routing"]
+
+    subgraph Duplex["JAVA_REALTIME mode · end-to-end duplex (in the Java process)"]
+        JavaMedia["Java media pipeline · resample / barge-in / archiving / target-speaker extraction"]
+        RTModel["Realtime model · end-to-end listen-think-speak"]
+        JavaMedia <--> RTModel
+    end
+
+    subgraph Cascade["PYTHON_AGENT mode · cascaded ASR → LLM → TTS"]
+        LiveKit["LiveKit Server · room / agent dispatch signaling"]
+        Agent["Python Agent · LiveKit Agents"]
+        Models["ASR / LLM / TTS · combine or extend"]
+        LiveKit -->|"Dispatch / join"| Agent
+        Agent <--> Models
+    end
+
+    Asterisk <-->|"AudioSocket · TCP 8kHz PCM"| JavaMedia
+    Asterisk <-->|"AudioSocket · TCP 8kHz PCM"| Agent
+    SmartCall --> JavaMedia
     SmartCall -->|"Rooms / dispatch"| LiveKit
-    SmartCall <-->|"WebSocket · configuration / events / tools"| Agent
-    Agent <--> Models["ASR → LLM → TTS · combine or extend"]
-    SmartCall -.->|"Optional"| Redis["Redis · session directory / remote commands"]
+    SmartCall <-->|"WSS control · config / events / tools / PCM archive"| Agent
 ```
 
-This shows the built-in Python Agent pipeline: Spring Boot handles call control and business orchestration, while audio travels through Asterisk, LiveKit SIP, and LiveKit to the Agent. Redis is optional for the framework's cross-instance routing.
+SmartCall (Java) is the session authority in both execution modes, handling call control and business orchestration; each call picks one via `ExecutionMode`:
+
+- **PYTHON_AGENT · cascaded**: LiveKit only does room creation and agent dispatch signaling, not call audio. The Python Agent (built on LiveKit Agents) runs ASR → LLM → TTS and exchanges config / events / tools / PCM archives with Java over a single WSS control channel.
+- **JAVA_REALTIME · end-to-end duplex**: Java handles media in-process and connects to an end-to-end Realtime model, with no Python Agent or LiveKit.
+
+In both modes, call audio flows directly between Asterisk and the executor (Python Agent or Java media pipeline) over **AudioSocket (TCP · 8kHz PCM)** rather than through LiveKit SIP; Redis is optional for the framework's cross-instance routing.
 
 <a id="quickstart" name="quickstart"></a>
 

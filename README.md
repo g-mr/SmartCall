@@ -57,7 +57,7 @@
 - **性能有公开基准**：实测首句响应延迟 p50 777ms、p95 883ms，SIP 建立约 10ms，100 通 20cps 压测零失败，脚本公开可复现（[Benchmark](benchmark/README.md)）。
 - **能嵌进现有 Spring Boot 项目**：引入 `smart-voice-realtime` 依赖、声明一个会话配置 Bean，就能让已有业务系统拥有 AI 语音通话能力，不必另起一套架构。
 - **开箱即用，能直接当呼叫中心系统用**：Docker Compose 一条命令拉起 Asterisk、LiveKit、Redis 和示例应用，测试分机 `1001`、开场白和呼叫链路已预置，填入模型 Key、配好部署机 IP 即可接听来电、发起外呼。
-- **电话链路完整**：Asterisk 负责呼叫控制，LiveKit 负责实时音频，ASR / LLM / TTS 可跨厂商组合，也支持自定义适配器和 OpenAI 兼容接口。
+- **电话链路完整**：Asterisk 负责呼叫控制，AudioSocket 承载实时音频，LiveKit 负责 Agent 建房与派发，ASR / LLM / TTS 可跨厂商组合，也支持自定义适配器和 OpenAI 兼容接口。
 - **业务能接进来**：工具调用、会话变量、意图拦截、轮次记录和转接接口，把订单、工单、知识库和人工坐席接进同一通电话。
 - **数据边界清楚**：支持私有化部署，录音、转写和客户资料保存在自己的服务器或对象存储里。
 
@@ -82,7 +82,7 @@
 - **人工坐席**：AI 先接待，复杂问题转人工，保留通话记录和录音；坐席工作台在商业版。
 - **私有化部署**：金融、政务、医疗、教育、企业服务等对数据边界有要求的场景。
 
-## 在线演示（商业版后台）
+## 在线演示
 
 - 地址：https://smartcall.qidiangk.com
 - 登录页已预填演示账号，直接登录即可体验商业版管理后台：智能体、线路、外呼任务、通话记录和坐席配置。
@@ -91,11 +91,12 @@
 ## 技术栈
 
 - **后端框架**：Java 21、Spring Boot 3、Redis（跨实例路由按需启用）
-- **电话与实时音频**：Asterisk、SIP / RTP、LiveKit、WebSocket
+- **电话与实时音频**：Asterisk、SIP / RTP、AudioSocket、LiveKit、WebSocket
 - **AI 链路**：ASR、LLM、TTS、目标说话人提取、回声消除
 - **语音 Agent**：Python 3.11+、LiveKit Agents、ONNX 本地推理（VAD、目标说话人提取）
 - **部署**：Docker Compose、单体 / 微服务 / 多实例
-- **商业版**：Vue 3 + Vite + TypeScript 前端，MyBatis-Flex + MySQL 持久化
+- **前端**：Vue 3 + Vite + TypeScript
+- **持久层**：MyBatis-Flex + MySQL 持久化
 
 ## 性能基准
 
@@ -128,21 +129,41 @@
 ```mermaid
 flowchart TB
     subgraph App["你的 Spring Boot 应用 · 单体 / 微服务"]
-        Config["一个会话配置 Bean"] --> SmartCall["SmartCall · 会话编排与呼叫控制"]
+        Config["一个会话配置 Bean"] --> SmartCall["SmartCall 框架 · 会话编排与呼叫控制（会话权威）"]
         Business["业务接口 / 工具调用 / 轮次记录"] <--> SmartCall
     end
+
     Phone["电话 / SIP 分机"] <-->|"SIP / RTP"| Asterisk["Asterisk"]
-    Asterisk <-->|"FastAGI / AMI · 呼叫控制"| SmartCall
-    Asterisk <-->|"SIP / RTP · 通话音频"| SIP["LiveKit SIP"]
-    SIP <--> LiveKit["LiveKit Server"]
-    LiveKit <-->|"实时音频"| Agent["Python Agent"]
+    Asterisk <-->|"FastAGI / AMI · 呼叫控制 / 转人工"| SmartCall
+    SmartCall -.->|"按需启用"| Redis["Redis · 会话目录 / 跨实例路由"]
+
+    subgraph Duplex["JAVA_REALTIME 模式 · 端对端双工（Java 进程内）"]
+        JavaMedia["Java 媒体管道 · 重采样 / 打断 / 留档 / 目标说话人提取"]
+        RTModel["Realtime 模型 · 端到端听-想-说"]
+        JavaMedia <--> RTModel
+    end
+
+    subgraph Cascade["PYTHON_AGENT 模式 · 级联 ASR → LLM → TTS"]
+        LiveKit["LiveKit Server · 房间 / Agent 派发信令"]
+        Agent["Python Agent · LiveKit Agents"]
+        Models["ASR / LLM / TTS · 可组合与自定义扩展"]
+        LiveKit -->|"派发 / 进房"| Agent
+        Agent <--> Models
+    end
+
+    Asterisk <-->|"AudioSocket · TCP 8kHz PCM"| JavaMedia
+    Asterisk <-->|"AudioSocket · TCP 8kHz PCM"| Agent
+    SmartCall --> JavaMedia
     SmartCall -->|"建房 / 派发"| LiveKit
-    SmartCall <-->|"WebSocket · 配置 / 事件 / 工具"| Agent
-    Agent <--> Models["ASR → LLM → TTS · 可组合与自定义扩展"]
-    SmartCall -.->|"按需启用"| Redis["Redis · 会话目录 / 跨实例控制"]
+    SmartCall <-->|"WSS 控制通道 · 配置 / 事件 / 工具 / PCM 留档"| Agent
 ```
 
-上图展示内置的 Python Agent 链路：Spring Boot 负责电话控制与业务编排，通话音频经 Asterisk、LiveKit SIP 和 LiveKit 传递给 Agent；框架的跨实例路由按需使用 Redis。
+SmartCall（Java）在两种执行模式下都是会话权威，负责电话控制与业务编排；每通电话按 `ExecutionMode` 选择其一：
+
+- **PYTHON_AGENT · 级联**：LiveKit 只做建房与 Agent 派发信令、不承载通话音频，Python Agent（基于 LiveKit Agents）运行 ASR → LLM → TTS，与 Java 经单一 WSS 控制通道交换配置 / 事件 / 工具 / PCM 留档。
+- **JAVA_REALTIME · 端对端双工**：Java 进程内直接处理媒体并对接端到端 Realtime 模型，不经 Python Agent 与 LiveKit。
+
+两种模式的通话音频都由 Asterisk 经 **AudioSocket（TCP · 8kHz PCM）** 直连执行端（Python Agent 或 Java 媒体管道），不再经过 LiveKit SIP；框架的跨实例路由按需使用 Redis。
 
 <a id="quickstart" name="quickstart"></a>
 

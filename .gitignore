@@ -65,3 +65,6 @@ wheels/
 # dist/ 是 build-image.sh 导出的镜像 tar
 .env
 dist/
+
+# 博客草稿与发布策略笔记：仅本地保存，不随开源仓库公开
+blog-drafts/
