@@ -14,32 +14,57 @@ import org.springframework.context.annotation.Conditional;
 
 @AutoConfiguration(before = RealtimeAutoConfiguration.class, after = RealtimeRoutingAutoConfiguration.class)
 @Conditional(RemoteAgentConfiguredCondition.class)
-@EnableConfigurationProperties({LiveKitProperties.class, CustomizeArchiveProperties.class, RemoteAgentWsProperties.class})
+@EnableConfigurationProperties({ LiveKitProperties.class, CustomizeArchiveProperties.class,
+		RemoteAgentWsProperties.class })
 public class RealtimeRemoteAgentAutoConfiguration {
-    @Bean @ConditionalOnMissingBean(RealtimeRelayBinder.class)
-    @ConditionalOnProperty(prefix = "smart.realtime.routing", name = "transport", havingValue = "local", matchIfMissing = true)
-    LocalRealtimeRelayBinder localRealtimeRelayBinder() { return new LocalRealtimeRelayBinder(); }
+	@Bean
+	@ConditionalOnMissingBean(RealtimeRelayBinder.class)
+	@ConditionalOnProperty(prefix = "smart.realtime.routing", name = "transport", havingValue = "local", matchIfMissing = true)
+	LocalRealtimeRelayBinder localRealtimeRelayBinder() {
+		return new LocalRealtimeRelayBinder();
+	}
 
-    @Bean @ConditionalOnMissingBean
-    RealtimeRelayTransport realtimeRelayTransport(RealtimeRelayBinder binder) { return new RealtimeRelayTransport(binder); }
-    @Bean @ConditionalOnMissingBean
-    CustomizeWsBinder customizeWsBinder(RealtimeRelayTransport relay, RealtimeNodeIdentity identity) {
-        return new CustomizeWsBinder(relay, identity);
-    }
-    @Bean @ConditionalOnMissingBean
-    LiveKitClient liveKitClient(LiveKitProperties properties) { return new LiveKitClient(properties); }
-    @Bean @ConditionalOnMissingBean
-    CustomizeSnapshotAssembler customizeSnapshotAssembler() { return new CustomizeSnapshotAssembler(); }
-    @Bean @ConditionalOnMissingBean
-    CustomizeRoomDialerRegistry customizeRoomDialerRegistry() { return new CustomizeRoomDialerRegistry(); }
-    @Bean @ConditionalOnMissingBean
-    CustomizeRealtimeAdapter customizeRealtimeAdapter(CustomizeWsBinder binder, LiveKitClient livekit,
-            CustomizeSnapshotAssembler assembler, RealtimeNodeIdentity identity, CustomizeRoomDialerRegistry registry) {
-        return new CustomizeRealtimeAdapter(binder, livekit, assembler, identity, registry);
-    }
-    @Bean @ConditionalOnMissingBean
-    RemoteAgentRuntime remoteAgentRuntime(LiveKitClient livekit,
-            CustomizeWsBinder binder, CustomizeRoomDialerRegistry registry) {
-        return new RemoteAgentRuntime(livekit, binder, registry);
-    }
+	@Bean
+	@ConditionalOnMissingBean
+	RealtimeRelayTransport realtimeRelayTransport(RealtimeRelayBinder binder) {
+		return new RealtimeRelayTransport(binder);
+	}
+
+	@Bean
+	@ConditionalOnMissingBean
+	CustomizeWsBinder customizeWsBinder(RealtimeRelayTransport relay, RealtimeNodeIdentity identity) {
+		return new CustomizeWsBinder(relay, identity);
+	}
+
+	@Bean
+	@ConditionalOnMissingBean
+	LiveKitClient liveKitClient(LiveKitProperties properties) {
+		return new LiveKitClient(properties);
+	}
+
+	@Bean
+	@ConditionalOnMissingBean
+	CustomizeSnapshotAssembler customizeSnapshotAssembler() {
+		return new CustomizeSnapshotAssembler();
+	}
+
+	@Bean
+	@ConditionalOnMissingBean
+	CustomizeRoomDialerRegistry customizeRoomDialerRegistry() {
+		return new CustomizeRoomDialerRegistry();
+	}
+
+	@Bean
+	@ConditionalOnMissingBean
+	CustomizeRealtimeAdapter customizeRealtimeAdapter(CustomizeWsBinder binder, LiveKitClient livekit,
+			CustomizeSnapshotAssembler assembler, RealtimeNodeIdentity identity, CustomizeRoomDialerRegistry registry) {
+		return new CustomizeRealtimeAdapter(binder, livekit, assembler, identity, registry);
+	}
+
+	@Bean
+	@ConditionalOnMissingBean
+	RemoteAgentRuntime remoteAgentRuntime(LiveKitClient livekit,
+			CustomizeWsBinder binder, CustomizeRoomDialerRegistry registry) {
+		return new RemoteAgentRuntime(livekit, binder, registry);
+	}
 }

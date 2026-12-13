@@ -2,7 +2,6 @@ package com.qidiangk.smart.voice.asterisk.agi.fastagi.support;
 
 import cn.hutool.core.io.FileUtil;
 import cn.hutool.core.thread.ThreadUtil;
-import cn.hutool.core.util.CharUtil;
 import cn.hutool.core.util.IdUtil;
 import cn.hutool.core.util.StrUtil;
 import cn.hutool.extra.spring.SpringUtil;
@@ -187,39 +186,6 @@ public abstract class AgiSupport {
         return channel.exec(application, options);
     }
 
-//    public void playMusicOnHold() throws AgiHangupException {
-//        try {
-//            if (streamSession != null && !streamSession.isClosed()) {
-//                log.info("播放音乐保持，先行释放实时流会话[通道={}]", getUniqueId());
-//                streamSession.close();
-//            }
-//            channel.playMusicOnHold();
-//        } catch (AgiHangupException e){
-//            throw e;
-//        } catch (AgiException e){
-//            log.error("播放音乐失败==={}", ExceptionUtil.stacktraceToString(e));
-//        }
-//    }
-//
-//    public void playMusicOnHold(String musicOnHoldClass) throws AgiHangupException {
-//        try {
-//            if (streamSession != null && !streamSession.isClosed()) {
-//                log.info("播放音乐保持，先行释放实时流会话[通道={}]", getUniqueId());
-//                streamSession.close();
-//            }
-//            channel.playMusicOnHold(musicOnHoldClass);
-//        } catch (AgiHangupException e){
-//            throw e;
-//        } catch (AgiException e){
-//            log.error("播放音乐失败==={}", ExceptionUtil.stacktraceToString(e));
-//        }
-//    }
-//
-//    @SneakyThrows
-//    public void stopMusicOnHold() {
-//        channel.stopMusicOnHold();
-//    }
-
     @SneakyThrows
     public void setVariable(String name, String value) {
         beforeCommand();
@@ -231,29 +197,6 @@ public abstract class AgiSupport {
         beforeCommand();
         return channel.getVariable(name);
     }
-
-    public String received(String end) {
-        return received(end, -1);
-    }
-
-    /**
-     * 收号
-     * <br />
-     * 播放提示音后，通过媒体流中的 DTMF 帧接收用户按键
-     *
-     * @param end        结束字符
-     * @param timeout    超时时间
-     * @return 收号内容
-     */
-    public String received(String end, long timeout) {
-        MediaStreamSession session = ensureStreamSession();
-        if (session == null) {
-            log.error("收号失败，媒体流会话不可用[通道={}]", getUniqueId());
-            return null;
-        }
-        return streamReceived(session, end, timeout);
-    }
-
 
     /**
      * 获取实时媒体流会话（懒建立，同一通话内复用）
@@ -366,56 +309,6 @@ public abstract class AgiSupport {
                 return null;
             }
         }
-    }
-
-    /**
-     * 实时流收号
-     * <br />
-     * 播放提示音后，通过媒体流中的 DTMF 帧接收用户按键
-     *
-     * @param session 实时媒体流会话
-     * @param end     结束字符
-     * @param timeout 超时时间（毫秒），<=0 表示不超时
-     * @return 收号内容，未收到返回 null
-     */
-    private String streamReceived(MediaStreamSession session, String end, long timeout) {
-        String content = null;
-        try {
-            LinkedBlockingQueue<Character> digits = new LinkedBlockingQueue<>();
-            session.setDtmfListener(digits::offer);
-            try {
-                long deadline = timeout > 0 ? System.currentTimeMillis() + timeout : Long.MAX_VALUE;
-                StringBuilder sb = new StringBuilder();
-                // 结束符为 # 时累积多位数字（对齐 getData 语义），否则首个按键即返回（对齐 getOption 语义）
-                boolean accumulate = Fc.equalsValue(end, "#");
-                while (!isHangup()) {
-                    long remaining = deadline - System.currentTimeMillis();
-                    if (remaining <= 0) {
-                        break;
-                    }
-                    Character digit = digits.poll(Math.min(remaining, 1000L), TimeUnit.MILLISECONDS);
-                    if (digit == null) {
-                        continue;
-                    }
-                    if (Fc.equalsValue(end, CharUtil.toString(digit))) {
-                        break;
-                    }
-                    sb.append(digit);
-                    if (!accumulate) {
-                        break;
-                    }
-                }
-                content = !sb.isEmpty() ? sb.toString() : null;
-            } finally {
-                session.setDtmfListener(null);
-            }
-        } catch (InterruptedException e) {
-            thread.interrupt();
-            log.warn("电话挂断了...中断线程");
-        }
-
-        realtimeData(false, null, content);
-        return content;
     }
 
     public void clear() {

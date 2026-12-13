@@ -5,7 +5,7 @@
 # 若用 docker-compose：context: .   dockerfile: Dockerfile
 #
 # 关键点（针对中国大陆防火墙）：
-#   * apt 走阿里云、pip/uv 走清华源，避免拉不下来；
+#   * apt 走华为云 HTTPS、pip/uv 走清华源，避免拉不下来；
 #   * 依赖用 uv 严格按 uv.lock 安装（--frozen），与本地开发环境完全一致、可复现；
 #   * Silero VAD 随 LiveKit 插件安装。构建阶段从 hf-mirror 预下载多语言 turn-detector 模型；
 #   * onnxruntime（VAD / turn-detector 推理）依赖 libgomp1，需装系统库。
@@ -22,13 +22,14 @@ ENV PYTHONUNBUFFERED=1 \
     HF_HUB_ENABLE_HF_TRANSFER=0
 
 # 系统依赖：libgomp1（onnxruntime 运行时）、ca-certificates（TLS 到云端网关）。
-# apt 源切换到阿里云（bookworm 的 deb.debian.org / security 都能命中）。
+# apt 源切换到华为云 HTTPS（trixie 的 debian / debian-security 都能命中）。
+# 不用阿里云：容器内 DNS 曾解析到不可达的 CDN 节点致主索引拉取超时，且 plain HTTP 80 端口易受干扰。
 RUN set -eux; \
     if [ -f /etc/apt/sources.list.d/debian.sources ]; then \
-        sed -i 's|deb.debian.org|mirrors.aliyun.com|g' /etc/apt/sources.list.d/debian.sources; \
+        sed -i 's|http://deb.debian.org|https://mirrors.huaweicloud.com|g' /etc/apt/sources.list.d/debian.sources; \
     fi; \
     if [ -f /etc/apt/sources.list ]; then \
-        sed -i 's|deb.debian.org|mirrors.aliyun.com|g' /etc/apt/sources.list; \
+        sed -i 's|http://deb.debian.org|https://mirrors.huaweicloud.com|g' /etc/apt/sources.list; \
     fi; \
     apt-get update; \
     apt-get install -y --no-install-recommends libgomp1 ca-certificates; \

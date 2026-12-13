@@ -12,13 +12,15 @@ import org.springframework.context.annotation.Conditional;
 import org.springframework.context.annotation.Import;
 
 @AutoConfiguration(after = RealtimeRemoteAgentAutoConfiguration.class)
-@Conditional({RemoteAgentConfiguredCondition.class, ServletWsCondition.class})
-@ConditionalOnClass(name = {"org.springframework.web.servlet.DispatcherServlet", "jakarta.websocket.server.ServerContainer"})
+@Conditional({ RemoteAgentConfiguredCondition.class, ServletWsCondition.class })
+@ConditionalOnClass(name = { "org.springframework.web.servlet.DispatcherServlet",
+		"jakarta.websocket.server.ServerContainer" })
 @ConditionalOnWebApplication(type = ConditionalOnWebApplication.Type.SERVLET)
 @Import(CustomizeWebSocketConfig.class)
 public class RealtimeServletWsAutoConfiguration {
-    @Bean @ConditionalOnMissingBean
-    CustomizeControlWebSocketHandler customizeControlWebSocketHandler(CustomizeWsBinder binder) {
-        return new CustomizeControlWebSocketHandler(binder);
-    }
+	@Bean
+	@ConditionalOnMissingBean
+	CustomizeControlWebSocketHandler customizeControlWebSocketHandler(CustomizeWsBinder binder) {
+		return new CustomizeControlWebSocketHandler(binder);
+	}
 }

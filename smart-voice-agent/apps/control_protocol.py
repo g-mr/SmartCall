@@ -148,6 +148,11 @@ class SpeechEvent(Envelope):
     utteranceId: Identifier
 
 
+class DtmfEvent(Envelope):
+    type: Literal["media.dtmf"]
+    digit: Annotated[str, Field(min_length=1, max_length=1)]
+
+
 class ResponseCreated(Envelope):
     type: Literal["response.created"]
     reqId: Identifier
@@ -265,6 +270,13 @@ class SuspendClose(Envelope):
     reasonCode: Identifier
 
 
+class Collecting(Envelope):
+    """收号状态同步：收号期间屏蔽本地 barge-in/预飞/轮次提交。"""
+
+    type: Literal["cmd.collecting"]
+    collecting: bool
+
+
 class Resume(Envelope):
     type: Literal["cmd.resume"]
     commandId: Identifier
@@ -333,7 +345,7 @@ ControlMessage = Annotated[
     | UserFinal | TurnDecision | SpeechEvent | ResponseCreated | ResponseAccepted
     | ResponseEvent | BotTranscript | FunctionCall | FunctionResult | Speak
     | CancelResponse | PlaybackGate | ConfigUpdate | SuspendClose | Resume
-    | ContextDelta | ErrorClosed | AudioStart | AudioEnd,
+    | ContextDelta | ErrorClosed | AudioStart | AudioEnd | DtmfEvent | Collecting,
     Field(discriminator="type"),
 ]
 CONTROL_MESSAGE = TypeAdapter(ControlMessage)

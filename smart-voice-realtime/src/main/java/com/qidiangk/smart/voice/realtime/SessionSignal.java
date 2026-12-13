@@ -9,12 +9,12 @@ package com.qidiangk.smart.voice.realtime;
  */
 public enum SessionSignal {
 
-    /** 会话应终止：模型连接关闭 / 出错 / 挂机后模型关闭 */
-    OVER,
+	/** 会话应终止：模型连接关闭 / 出错 / 挂机后模型关闭 */
+	OVER,
 
-    /** 技能触发转人工：主循环取出排队请求并在 AGI 线程执行 Queue() */
-    TRANSFER,
+	/** 技能触发转人工：主循环取出排队请求并在 AGI 线程执行 Queue() */
+	TRANSFER,
 
-    /** 保留媒体流，在 AGI 线程重建模型连接 */
-    RECONNECT
+	/** 保留媒体流，在 AGI 线程重建模型连接 */
+	RECONNECT
 }

@@ -155,9 +155,9 @@ Copy the environment template from the repository root:
 cp script/.env.example script/.env
 ```
 
-- Fill in the ASR, LLM, and TTS endpoints and credentials in [`DemoConfig.java`](smart-demo/src/main/java/com/smart/demo/config/DemoConfig.java), using models and voices enabled for your account.
+- Set `DASHSCOPE_HOST`, `DASHSCOPE_API_KEY`, `DOUBAO_APP_ID`, and `DOUBAO_ACCESS_TOKEN` in `script/.env`. The `smart.demo.models` section in [`application.yml`](smart-demo/src/main/resources/application.yml) reads these values. ASR and LLM share the DashScope host (for example, `xxx.cn-beijing.maas.aliyuncs.com`, without a scheme or path) and API key. Model and voice selection stays in [`DemoConfig.java`](smart-demo/src/main/java/com/smart/demo/config/DemoConfig.java).
 - Set `external_signaling_address` and `external_media_address` in [`pjsip.conf`](script/config/asterisk/pjsip.conf) to the deployment machine's IP reachable by your softphone.
-- For an all-container deployment, set the AGI address in [`extensions.conf`](script/config/asterisk/extensions.conf) to `agi://smart-call:4573/realtime.agi`. Keep the template defaults for addresses and credentials in `script/.env`; see the [documentation](https://qidiangk.com/docs) for custom settings.
+- For an all-container deployment, set the AGI address in [`extensions.conf`](script/config/asterisk/extensions.conf) to `agi://smart-call:4573/realtime.agi`. Keep the remaining template defaults in `script/.env`. See the [documentation](https://qidiangk.com/docs) for custom settings.
 
 **2. Build the application images**
 

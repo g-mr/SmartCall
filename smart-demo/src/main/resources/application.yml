@@ -70,6 +70,26 @@ asterisk:
 
 
 smart:
+  demo:
+    models:
+      # 百炼 ASR 和 LLM 共用域名和 API Key。域名形如 xxx.cn-beijing.maas.aliyuncs.com，不含协议和路径。
+      dashscope:
+        host: ${DASHSCOPE_HOST:}
+        api-key: ${DASHSCOPE_API_KEY:}
+      # 火山引擎豆包语音合成
+      doubao:
+        app-id: ${DOUBAO_APP_ID:}
+        access-token: ${DOUBAO_ACCESS_TOKEN:}
+      # 以下仅在 DemoConfig 选用对应厂商时填写
+      deepseek:
+        api-key: ${DEEPSEEK_API_KEY:}
+      openai:  # OpenAI 兼容服务
+        endpoint: ${OPENAI_ENDPOINT:}
+        api-key: ${OPENAI_API_KEY:}
+      aliyun:  # 阿里云 NLS，使用 AccessKey 和项目 AppKey
+        ak-id: ${ALIYUN_AK_ID:}
+        ak-secret: ${ALIYUN_AK_SECRET:}
+        app-key: ${ALIYUN_NLS_APP_KEY:}
   realtime:
     telephone:
       enabled: true

@@ -164,11 +164,11 @@ cp script/.env.example script/.env
 
 | 位置 | 改什么 |
 | --- | --- |
-| [`DemoConfig.java`](smart-demo/src/main/java/com/smart/demo/config/DemoConfig.java) | ASR、LLM、TTS 的 endpoint、model、API Key、音色 |
+| `script/.env`（[模板](script/.env.example)） | 百炼的 `DASHSCOPE_HOST`、`DASHSCOPE_API_KEY` 和火山引擎的 `DOUBAO_APP_ID`、`DOUBAO_ACCESS_TOKEN` |
 | [`pjsip.conf`](script/config/asterisk/pjsip.conf) | `external_signaling_address` 和 `external_media_address` 改为软电话可达的机器 IP |
 | [`extensions.conf`](script/config/asterisk/extensions.conf) | 全容器部署时，AGI 地址设为 `agi://smart-call:4573/realtime.agi` |
 
-`DemoConfig.java` 里的 `【xxxxxxxxxxxxxxxx】` 是占位符，必须换成真实服务信息；改完要重新构建 `smart-demo` 镜像才会生效。
+[`application.yml`](smart-demo/src/main/resources/application.yml) 的 `smart.demo.models` 读取上述环境变量。百炼 ASR 和 LLM 共用域名及 API Key，域名只填主机名，例如 `xxx.cn-beijing.maas.aliyuncs.com`。模型和音色仍在 [`DemoConfig.java`](smart-demo/src/main/java/com/smart/demo/config/DemoConfig.java) 中选择。
 
 ### 2. 构建镜像
 
@@ -230,7 +230,7 @@ curl -X POST http://127.0.0.1:9999/api/calls/outbound \
 | --- | --- |
 | 分机注册失败 | 5060/UDP 是否放行、用户名密码、`pjsip.conf` |
 | 能振铃但没声音 | RTP 端口、`external_media_address`、NAT、`ulaw`/`alaw` |
-| AI 不说话 | `DemoConfig` 模型 Key / endpoint、`docker compose logs -f smart-agent` |
+| AI 不说话 | `script/.env` 中的百炼域名和模型凭证、`docker compose logs -f smart-agent` |
 | 外呼失败 | 主叫号码、中继名称、线路并发、SIP 响应码 |
 | 找不到日志 | `script/logs/aicc/`、`docker compose logs -f smart-agent` |
 

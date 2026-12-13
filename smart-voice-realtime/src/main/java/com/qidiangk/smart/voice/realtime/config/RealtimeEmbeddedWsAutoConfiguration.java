@@ -8,10 +8,12 @@ import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Conditional;
 
 @AutoConfiguration(after = RealtimeRemoteAgentAutoConfiguration.class)
-@Conditional({RemoteAgentConfiguredCondition.class, EmbeddedWsCondition.class})
+@Conditional({ RemoteAgentConfiguredCondition.class, EmbeddedWsCondition.class })
 public class RealtimeEmbeddedWsAutoConfiguration {
-    @Bean @ConditionalOnMissingBean
-    EmbeddedAgentWebSocketServer embeddedAgentWebSocketServer(CustomizeWsBinder binder, RemoteAgentWsProperties properties) {
-        return new EmbeddedAgentWebSocketServer(binder, properties);
-    }
+	@Bean
+	@ConditionalOnMissingBean
+	EmbeddedAgentWebSocketServer embeddedAgentWebSocketServer(CustomizeWsBinder binder,
+			RemoteAgentWsProperties properties) {
+		return new EmbeddedAgentWebSocketServer(binder, properties);
+	}
 }

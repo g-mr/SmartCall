@@ -30,58 +30,67 @@ import java.util.List;
 
 /** 仅注册无外部副作用的通用组件，不扫描宿主、不启动电话或模型连接。 */
 @AutoConfiguration(beforeName = "com.qidiangk.smart.voice.asterisk.ami.AmiConfig")
-@EnableConfigurationProperties({RealtimeTelephoneProperties.class, LiveKitProperties.class})
+@EnableConfigurationProperties({ RealtimeTelephoneProperties.class, LiveKitProperties.class })
 public class RealtimeAutoConfiguration {
-    @Bean @ConditionalOnMissingBean
-    RealtimeCallExtensions realtimeCallExtensions(List<RealtimeTurnInterceptor> interceptors,
-            List<FunctionCallHandler> handlers, List<RealtimeCallRecorder> recorders) {
-        return new RealtimeCallExtensions(interceptors, handlers,
-                record -> recorders.forEach(recorder -> recorder.record(record)));
-    }
-    @Bean @ConditionalOnMissingBean
-    SessionConfigProviderRegistry sessionConfigProviderRegistry(List<RealtimeSessionConfigProvider> providers,
-            RealtimeTelephoneProperties properties) {
-        return new SessionConfigProviderRegistry(providers, properties);
-    }
+	@Bean
+	@ConditionalOnMissingBean
+	RealtimeCallExtensions realtimeCallExtensions(List<RealtimeTurnInterceptor> interceptors,
+			List<FunctionCallHandler> handlers, List<RealtimeCallRecorder> recorders) {
+		return new RealtimeCallExtensions(interceptors, handlers,
+				record -> recorders.forEach(recorder -> recorder.record(record)));
+	}
 
-    @Bean @ConditionalOnMissingBean
-    QueueTransferListener queueTransferListener() { return new QueueTransferListener(); }
+	@Bean
+	@ConditionalOnMissingBean
+	SessionConfigProviderRegistry sessionConfigProviderRegistry(List<RealtimeSessionConfigProvider> providers,
+			RealtimeTelephoneProperties properties) {
+		return new SessionConfigProviderRegistry(providers, properties);
+	}
 
-    @Bean @ConditionalOnMissingBean
-    AsteriskTransferOperations asteriskTransferOperations(QueueTransferListener listener) {
-        return new AsteriskTransferOperations(listener);
-    }
+	@Bean
+	@ConditionalOnMissingBean
+	QueueTransferListener queueTransferListener() {
+		return new QueueTransferListener();
+	}
 
-    @Bean @ConditionalOnMissingBean(RealtimeTransferExecutor.class)
-    RealtimeTransferExecutor realtimeTransferExecutor(AsteriskTransferOperations operations) {
-        return operations::transfer;
-    }
+	@Bean
+	@ConditionalOnMissingBean
+	AsteriskTransferOperations asteriskTransferOperations(QueueTransferListener listener) {
+		return new AsteriskTransferOperations(listener);
+	}
 
-    @Bean
-    @ConditionalOnMissingBean
-    RealtimeSessionRegistry realtimeSessionRegistry(List<RealtimeSessionLifecycle> lifecycles) {
-        return new RealtimeSessionRegistry(lifecycles);
-    }
+	@Bean
+	@ConditionalOnMissingBean(RealtimeTransferExecutor.class)
+	RealtimeTransferExecutor realtimeTransferExecutor(AsteriskTransferOperations operations) {
+		return operations::transfer;
+	}
 
-    @Bean
-    @ConditionalOnMissingBean
-    RealtimeModelAdapterFactory realtimeModelAdapterFactory(List<RealtimeModelAdapter> adapters) {
-        return new RealtimeModelAdapterFactory(adapters);
-    }
+	@Bean
+	@ConditionalOnMissingBean
+	RealtimeSessionRegistry realtimeSessionRegistry(List<RealtimeSessionLifecycle> lifecycles) {
+		return new RealtimeSessionRegistry(lifecycles);
+	}
 
-    @Bean
-    @ConditionalOnMissingBean
-    RealtimeSessionRunner realtimeSessionRunner(RealtimeTransferExecutor executor, RealtimeSessionRegistry registry) {
-        return new RealtimeSessionRunner(executor, registry);
-    }
+	@Bean
+	@ConditionalOnMissingBean
+	RealtimeModelAdapterFactory realtimeModelAdapterFactory(List<RealtimeModelAdapter> adapters) {
+		return new RealtimeModelAdapterFactory(adapters);
+	}
 
-    @Bean @ConditionalOnMissingBean
-    RealtimeConversations realtimeConversations(RealtimeModelAdapterFactory adapters, RealtimeSessionRunner runner,
-            ObjectProvider<ManagerConnection> managers, ObjectProvider<RemoteAgentRuntime> remote,
-            ObjectProvider<SessionDirectory> directories, ObjectProvider<RealtimeCommandRouter> routers,
-            ObjectProvider<RealtimeCallExtensions> defaults, ObjectProvider<RealtimeOutboundCalls> outbound,
-            @org.springframework.beans.factory.annotation.Value("${smart.realtime.gate.model-dir:/models}") String modelDirectory) {
-        return new RealtimeConversations(adapters, runner, managers, remote, directories, routers, defaults, outbound,
-                java.nio.file.Path.of(modelDirectory));
-    }
+	@Bean
+	@ConditionalOnMissingBean
+	RealtimeSessionRunner realtimeSessionRunner(RealtimeTransferExecutor executor, RealtimeSessionRegistry registry) {
+		return new RealtimeSessionRunner(executor, registry);
+	}
+
+	@Bean
+	@ConditionalOnMissingBean
+	RealtimeConversations realtimeConversations(RealtimeModelAdapterFactory adapters, RealtimeSessionRunner runner,
+			ObjectProvider<ManagerConnection> managers, ObjectProvider<RemoteAgentRuntime> remote,
+			ObjectProvider<SessionDirectory> directories, ObjectProvider<RealtimeCommandRouter> routers,
+			ObjectProvider<RealtimeCallExtensions> defaults, ObjectProvider<RealtimeOutboundCalls> outbound,
+			@org.springframework.beans.factory.annotation.Value("${smart.realtime.gate.model-dir:/models}") String modelDirectory) {
+		return new RealtimeConversations(adapters, runner, managers, remote, directories, routers, defaults, outbound,
+				java.nio.file.Path.of(modelDirectory));
+	}
 }

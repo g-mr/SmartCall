@@ -12,12 +12,12 @@ import lombok.experimental.Accessors;
 @Accessors(chain = true)
 public class FunctionCallRequest {
 
-    /** 调用ID（回传执行结果时原样带回，用于协议侧关联） */
-    private String callId;
+	/** 调用ID（回传执行结果时原样带回，用于协议侧关联） */
+	private String callId;
 
-    /** 工具名称 */
-    private String name;
+	/** 工具名称 */
+	private String name;
 
-    /** 模型生成的调用参数（JSON 字符串） */
-    private String arguments;
+	/** 模型生成的调用参数（JSON 字符串） */
+	private String arguments;
 }

@@ -25,30 +25,30 @@ package com.qidiangk.smart.voice.realtime.transfer;
  */
 public record TransferRequest(String queueName, int ringTime, String dialString, boolean resumeAfter) {
 
-    /** 排队/振铃超时兜底（秒） */
-    private static final int DEFAULT_TIMEOUT_SECONDS = 30;
+	/** 排队/振铃超时兜底（秒） */
+	private static final int DEFAULT_TIMEOUT_SECONDS = 30;
 
-    public TransferRequest {
-        ringTime = ringTime > 0 ? ringTime : DEFAULT_TIMEOUT_SECONDS;
-    }
+	public TransferRequest {
+		ringTime = ringTime > 0 ? ringTime : DEFAULT_TIMEOUT_SECONDS;
+	}
 
-    /** 队列转接请求：呼叫者入队由 {@code Queue()} 完成 */
-    public TransferRequest(String queueName, int ringTime) {
-        this(queueName, ringTime, null, true);
-    }
+	/** 队列转接请求：呼叫者入队由 {@code Queue()} 完成 */
+	public TransferRequest(String queueName, int ringTime) {
+		this(queueName, ringTime, null, true);
+	}
 
-    /** 直呼转接请求：{@code Dial()} 直接桥接目标（{@code dialString} 为含前缀的完整拨号串），不经队列 */
-    public static TransferRequest toDial(String dialString, int ringTime, boolean resumeAfter) {
-        return new TransferRequest(null, ringTime, dialString, resumeAfter);
-    }
+	/** 直呼转接请求：{@code Dial()} 直接桥接目标（{@code dialString} 为含前缀的完整拨号串），不经队列 */
+	public static TransferRequest toDial(String dialString, int ringTime, boolean resumeAfter) {
+		return new TransferRequest(null, ringTime, dialString, resumeAfter);
+	}
 
-    /** 是否为直呼模式（否则为队列排队模式） */
-    public boolean isDirectDial() {
-        return dialString != null && !dialString.isBlank();
-    }
+	/** 是否为直呼模式（否则为队列排队模式） */
+	public boolean isDirectDial() {
+		return dialString != null && !dialString.isBlank();
+	}
 
-    /** 转接目标描述（日志/留痕用）：直呼返回完整拨号串，队列返回队列名 */
-    public String target() {
-        return isDirectDial() ? dialString : queueName;
-    }
+	/** 转接目标描述（日志/留痕用）：直呼返回完整拨号串，队列返回队列名 */
+	public String target() {
+		return isDirectDial() ? dialString : queueName;
+	}
 }

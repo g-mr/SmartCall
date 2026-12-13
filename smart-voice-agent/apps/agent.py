@@ -54,7 +54,6 @@ import uuid
 from collections.abc import AsyncGenerator, AsyncIterable, Callable
 from contextlib import aclosing, suppress
 from typing import Any, NamedTuple
-
 from . import config  # 先加载 .env，再导入会读取 HF_ENDPOINT 等环境变量的插件
 
 from livekit import rtc
@@ -116,6 +115,21 @@ _DIGIT_MAP = str.maketrans("0123456789", "零一二三四五六七八九")
 # 故须覆盖 SIP 建立时延（略大于部署级 Dial 超时）。超时如实降级——不重绑、不报 media_ready，
 # 也绝不强行放行播报（§4 L197「首句仍必须 media_ready，不保留超时后强行播报」）。
 RESUME_MEDIA_TIMEOUT_S = 30.0
+
+
+class _SafeMultilingualModel(MultilingualModel):
+    """EOU 推理偶发返回 None 触发插件断言：失败时回退概率 1（视同端点已到达，立即提交）。
+
+    回退 0 会被 SDK 判为“unlikely end”而等满 max endpoint delay（实测 +2.7s），
+    破坏回复延迟；VAD 静音已触发端点尝试，推理失败不应再额外等待。
+    """
+
+    async def predict_end_of_turn(self, *args, **kwargs):
+        try:
+            return await super().predict_end_of_turn(*args, **kwargs)
+        except Exception:  # noqa: BLE001
+            logger.error("【端点】EOU 推理失败，回退概率 1 立即提交端点")
+            return 1.0
 # 已执行命令集合的容量上限：超出按插入序淘汰最旧——去重只需覆盖「重连窗口内可能重达」的量级，
 # 无限增长会让一通长电话的内存随命令数线性膨胀（§6.3 L404）。
 _MAX_HANDLED_COMMANDS = 128
@@ -202,6 +216,7 @@ class _SessionState:
         self.utterance_id: str | None = None
         self.response_id: str | None = None
         self.suspended = False  # 人工期间：不产生 AI 回复、不执行工具
+        self.collecting = False  # 收号期间：屏蔽本地 barge-in/预飞/轮次提交（Java cmd.collecting 同步）
         # 候选作用域绑定（§6.5 L434）：input_revision 恒 0（Java 暂未下发修订号，
         # 收到修订语义时升级）；context_version 每次 config_update 递增以作废在途候选。
         self.input_revision = 0
@@ -693,6 +708,9 @@ class SmartCallAgent(Agent):
             raise StopResponse()
         if decision.decision == "claimed":
             logger.info("【轮次】Java 接管本轮（claimed），让位不回复 reqId=%s", req_id)
+            # 预飞/抢跑候选可能已在播：StopResponse 只放弃本轮回复、不打断在播音频，
+            # 须强制打断，否则用户听到的是抢跑答复而非业务指令答复
+            self.session.interrupt(force=True)
             self._state.responses.cancel_candidate("claimed")
             raise StopResponse()
         logger.info("【轮次】Java 放行（pass），生成候选 reqId=%s len=%d", req_id, len(text))
@@ -807,6 +825,9 @@ class SmartCallAgent(Agent):
             async with aclosing(events):
                 async for ev in events:
                     if self._state.suspended or generation != self._state.generation:
+                        continue
+                    if self._state.collecting:
+                        # 收号期间用户语音不进入 STT 下游：不打断收号播报、不预飞、不提交轮次
                         continue
                     if ev.type == stt.SpeechEventType.START_OF_SPEECH:
                         await self._on_speech_started()
@@ -1056,6 +1077,7 @@ class _CallController:
         self._ch.on("cmd.speak_text", self._dedup(self._on_speak_text))
         self._ch.on("cmd.speak_instruction", self._dedup(self._on_speak_instruction))
         self._ch.on("cmd.cancel_response", self._on_cancel)
+        self._ch.on("cmd.collecting", self._on_collecting)
         self._ch.on("cmd.playback_gate", self._on_playback_gate)
         self._ch.on("cmd.config_update", self._dedup(self._on_config_update))
         self._ch.on("cmd.suspend", self._on_suspend)
@@ -1068,6 +1090,8 @@ class _CallController:
         # record(ASSISTANT) 轮次留档与 afterTurn 后置技能全链都依赖它们，缺了就整链死。
         self._session.on("speech_created", self._on_speech_created)
         self._session.on("conversation_item_added", self._on_conversation_item_added)
+        # 收号：AudioSocket DTMF 帧经控制通道上行 media.dtmf，Java 侧收号节点阻塞消费
+        self._media.on_dtmf = self._on_dtmf
 
     def _spawn(self, coro: Any) -> asyncio.Task:
         task = asyncio.ensure_future(coro)
@@ -1282,14 +1306,27 @@ class _CallController:
             )
 
     def _on_speak_text(self, msg: Any) -> None:
+        # Java allowInterruptions=true 时下发 null；None 须视为 True，否则收号期强制关断失效
+        allow = (msg.allowInterruptions is not False) and not self._state.collecting
         self._spawn(self._gated(response_id=msg.responseId, system=True, text=msg.text,
                                 command_id=getattr(msg, "commandId", None),
-                                allow_interruptions=msg.allowInterruptions))
+                                allow_interruptions=allow))
 
     def _on_speak_instruction(self, msg: Any) -> None:
+        allow = (msg.allowInterruptions is not False) and not self._state.collecting
         self._spawn(self._gated(response_id=msg.responseId, system=True, instructions=msg.text,
                                 command_id=getattr(msg, "commandId", None),
-                                allow_interruptions=msg.allowInterruptions))
+                                allow_interruptions=allow))
+
+    def _on_collecting(self, msg: Any) -> None:
+        self._state.collecting = bool(msg.collecting)
+        # SDK 的 VAD 暂停/打断只看 speech_handle.allow_interruptions（不经 stt_node 过滤）：
+        # 收号期间关断当前在播 handle，后续 speak 亦强制不可打断；收号结束恢复
+        handle = self._session.current_speech
+        if handle is not None and not handle.interrupted and not handle.done():
+            handle.allow_interruptions = not self._state.collecting
+        logger.info("【收号】collecting=%s（屏蔽本地 barge-in/预飞/轮次提交，handle 可打断=%s）",
+                    self._state.collecting, not self._state.collecting)
 
     def _on_cancel(self, msg: Any) -> None:
         logger.info("【打断】收到 Java 取消响应 responseId=%s utteranceId=%s", msg.responseId, msg.utteranceId)
@@ -1515,6 +1552,16 @@ class _CallController:
         except ChannelClosed:
             pass
 
+    def _on_dtmf(self, digit: str) -> None:
+        if digit:
+            self._spawn(self._send_dtmf(digit))
+
+    async def _send_dtmf(self, digit: str) -> None:
+        try:
+            await self._ch.send("media.dtmf", digit=digit)
+        except ChannelClosed:
+            pass
+
     async def aclose(self) -> None:
         for task in list(self._tasks):
             task.cancel()
@@ -1687,7 +1734,7 @@ async def entrypoint(ctx: JobContext) -> None:
         logger.info("【旁人防护】voxlock=%s", voxlock_ok)
         th = turn_handling(rt)
         if rt.endpointing.detector == "multilingual":
-            th["turn_detection"] = MultilingualModel()  # 语义端点检测（本地 ONNX，多语言）
+            th["turn_detection"] = _SafeMultilingualModel()  # 语义端点检测（本地 ONNX，多语言）
         else:
             th["turn_detection"] = rt.endpointing.detector
         th["preemptive_generation"] = preemptive_options(rt)

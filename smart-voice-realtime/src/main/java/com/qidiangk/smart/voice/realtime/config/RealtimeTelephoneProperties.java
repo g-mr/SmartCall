@@ -7,8 +7,8 @@ import org.springframework.boot.context.properties.ConfigurationProperties;
 @Data
 @ConfigurationProperties("smart.realtime.telephone")
 public class RealtimeTelephoneProperties {
-    private boolean enabled;
-    /** 基础外呼的实例专属回调，如 agi://app-host:4573/realtime.agi。 */
-    private String advertisedAgiUrl;
-    private int maxPendingOutboundCalls = 1024;
+	private boolean enabled;
+	/** 基础外呼的实例专属回调，如 agi://app-host:4573/realtime.agi。 */
+	private String advertisedAgiUrl;
+	private int maxPendingOutboundCalls = 1024;
 }

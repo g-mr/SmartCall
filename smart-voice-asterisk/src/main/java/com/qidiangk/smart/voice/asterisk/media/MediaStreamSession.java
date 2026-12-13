@@ -41,6 +41,30 @@ public class MediaStreamSession implements AutoCloseable {
         this.uniqueId = uniqueId;
         connection.setAudioListener(this::onAudio);
         connection.setCloseListener(this::onConnectionClosed);
+        // 会话建立即投喂静音保活：首帧模型音频到达前 Asterisk 侧 poll 超时会断流
+        Thread keepAlive = new Thread(this::keepAliveLoop, "audiosocket-keepalive-" + uniqueId);
+        keepAlive.setDaemon(true);
+        keepAlive.start();
+    }
+
+    /**
+     * 空闲保活：无播放器/播放器空闲且无同步播放时，按 20ms 节拍投喂静音帧，
+     * 避免首帧前或播报间隙被 Asterisk AudioSocket poll 超时切断媒体流。
+     */
+    private void keepAliveLoop() {
+        byte[] silence = new byte[AudioSocketProtocol.FRAME_BYTES];
+        while (!isClosed()) {
+            // 连接上 40ms 无任何发送（首帧前/播报间隙/播放线程异常）即补静音帧，防 Asterisk poll 超时断流
+            if (playStopFlag == null
+                    && System.currentTimeMillis() - connection.lastSendAt() >= 2 * AudioSocketProtocol.FRAME_MS) {
+                try {
+                    connection.sendAudio(silence, 0, silence.length);
+                } catch (IOException e) {
+                    return;
+                }
+            }
+            ThreadUtil.safeSleep(AudioSocketProtocol.FRAME_MS);
+        }
     }
 
     /* ==================== 收听端：通道音频分发 ==================== */

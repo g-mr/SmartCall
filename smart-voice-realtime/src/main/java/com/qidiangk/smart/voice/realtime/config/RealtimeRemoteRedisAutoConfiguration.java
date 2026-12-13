@@ -9,12 +9,14 @@ import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Conditional;
 
-@AutoConfiguration(before = RealtimeRemoteAgentAutoConfiguration.class,
-        afterName = "org.redisson.spring.starter.RedissonAutoConfigurationV2")
+@AutoConfiguration(before = RealtimeRemoteAgentAutoConfiguration.class, afterName = "org.redisson.spring.starter.RedissonAutoConfigurationV2")
 @Conditional(RemoteAgentConfiguredCondition.class)
 @ConditionalOnClass(RedissonClient.class)
 @ConditionalOnProperty(prefix = "smart.realtime.routing", name = "transport", havingValue = "redis")
 public class RealtimeRemoteRedisAutoConfiguration {
-    @Bean @ConditionalOnMissingBean(RealtimeRelayBinder.class)
-    RedisRealtimeRelayBinder redisRealtimeRelayBinder(RedissonClient client) { return new RedisRealtimeRelayBinder(client); }
+	@Bean
+	@ConditionalOnMissingBean(RealtimeRelayBinder.class)
+	RedisRealtimeRelayBinder redisRealtimeRelayBinder(RedissonClient client) {
+		return new RedisRealtimeRelayBinder(client);
+	}
 }

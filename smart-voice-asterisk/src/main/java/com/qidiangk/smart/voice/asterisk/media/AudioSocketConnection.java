@@ -42,6 +42,8 @@ public class AudioSocketConnection implements AutoCloseable {
     private volatile Consumer<byte[]> audioListener;
     /** DTMF 监听器 */
     private volatile Consumer<Character> dtmfListener;
+    /** 最近一次成功发送音频的时间戳 */
+    private volatile long lastSendAt;
     /** 连接关闭回调（对端关闭、挂断或主动关闭时触发，仅触发一次） */
     private volatile Runnable closeListener;
 
@@ -149,6 +151,12 @@ public class AudioSocketConnection implements AutoCloseable {
         System.arraycopy(pcm, off, frame, header.length, len);
         out.write(frame);
         out.flush();
+        lastSendAt = System.currentTimeMillis();
+    }
+
+    /** 最近一次成功发送音频的时间戳（会话级空闲保活据此补静音帧） */
+    public long lastSendAt() {
+        return lastSendAt;
     }
 
     /**

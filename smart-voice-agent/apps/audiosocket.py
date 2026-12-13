@@ -196,6 +196,7 @@ class AudioSocket:
         self.input = AudioSocketInput()
         self.output = AudioSocketOutput()
         self.render: Callable[[bytes], None] = lambda _: None
+        self.on_dtmf: Callable[[str], None] = lambda _: None
         self._on_disconnect = on_disconnect
         self._server: asyncio.Server | None = None
         self._clients: set[asyncio.Task] = set()
@@ -322,6 +323,8 @@ class AudioSocket:
                 raise ConnectionError("Asterisk reported an AudioSocket error")
             if kind == DTMF:
                 logger.debug("【AudioSocket】收到 DTMF 帧")
+                if payload:
+                    self.on_dtmf(payload[:1].decode("ascii", errors="ignore"))
             if kind == AUDIO and payload:
                 if length % 2:
                     logger.warning("【AudioSocket】丢弃未对齐的 PCM: %d bytes", length)
