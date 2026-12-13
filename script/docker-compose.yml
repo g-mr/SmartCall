@@ -83,7 +83,7 @@ services:
         ipv4_address: 172.20.0.90
 
   smart-agent:
-    image: smart/smart-agent:2.1.0
+    image: docker.qidiangk.com/voice/smart-agent:2.1.1
     container_name: smart-agent
     env_file:
       - .env
@@ -101,7 +101,7 @@ services:
         ipv4_address: 172.20.0.93
 
   smart-call:
-    image: smart/smart-demo:2.1.0
+    image: docker.qidiangk.com/voice/smart-demo:2.1.1
     container_name: smart-call
     restart: unless-stopped
     env_file:

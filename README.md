@@ -176,7 +176,7 @@ cp script/.env.example script/.env
 
 ```bash
 mvn -pl smart-demo -am clean package jib:dockerBuild -DskipTests
-docker build -t smart/smart-agent:2.1.0 ./smart-voice-agent
+docker build -t smart/smart-agent:2.1.1 ./smart-voice-agent
 ```
 
 ### 3. 启动
@@ -248,7 +248,7 @@ curl -X POST http://127.0.0.1:9999/api/calls/outbound \
 <dependency>
     <groupId>com.qidiangk.smart</groupId>
     <artifactId>smart-voice-realtime</artifactId>
-    <version>2.1.0</version>
+    <version>2.1.1</version>
 </dependency>
 ```
 

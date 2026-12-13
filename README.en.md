@@ -165,7 +165,7 @@ Run from the repository root. The project's Jib plugin builds the Java image, an
 
 ```bash
 mvn -pl smart-demo -am clean package jib:dockerBuild -DskipTests
-docker build -t smart/smart-agent:2.1.0 ./smart-voice-agent
+docker build -t smart/smart-agent:2.1.1 ./smart-voice-agent
 ```
 
 **3. Start services**
@@ -210,7 +210,7 @@ Run `mvn -pl smart-voice-realtime -am install -DskipTests` from the repository r
 <dependency>
     <groupId>com.qidiangk.smart</groupId>
     <artifactId>smart-voice-realtime</artifactId>
-    <version>2.1.0</version>
+    <version>2.1.1</version>
 </dependency>
 ```
 
