@@ -1,157 +1,90 @@
 <p align="center">
-  <img src="docs/images/logo.png" alt="SmartCall Logo" width="200" />
+  <img src="docs/images/logo.png" alt="SmartCall" width="108" />
 </p>
 
-<h1 align="center">SmartCall · Open-Source AI Customer Service Contact Center System</h1>
+<h1 align="center">SmartCall · Open-Source AI Call Center System</h1>
 
-<p align="center">
-  <strong>A one-command-deploy open-source AI contact center system built with Java 21, Spring Boot 3, Asterisk, and LiveKit — also embeddable as a voice calling framework</strong>
-</p>
+**SmartCall is a complete AI call center system you can host on your own infrastructure.** Use it to answer support calls, look up orders, transfer callers to human agents, and make outbound calls for appointment confirmations and follow-ups.
 
-<p align="center">
-  SIP telephony, real-time ASR / LLM / TTS conversations, inbound and outbound calls, human transfer, recording hooks, and private deployment.
-</p>
+This repository contains **SmartCall Open Source Edition**, licensed under [Apache-2.0](LICENSE). Deploy it with Docker Compose or embed calling in an existing Spring Boot application. You manage the open-source edition through configuration files and APIs. It has no web admin console.
 
-<p align="center">
-  <a href="https://qidiangk.com">Website</a> ·
-  <a href="https://smartcall.qidiangk.com">Live Demo</a> ·
-  <a href="#quickstart">Quickstart</a> ·
-  <a href="benchmark/README.md">Benchmark</a> ·
-  <a href="https://qidiangk.com/docs">Documentation</a> ·
-  <a href="https://gitee.com/gdzWork/SmartCall">Gitee</a> ·
-  <a href="https://github.com/g-mr/SmartCall">GitHub</a> ·
-  <a href="README.md">中文</a>
-</p>
+**[Quick start](#quickstart)** · [Drag-and-drop IVR](#ivr-editor) · [Spring Boot integration](#integration) · [Documentation](https://qidiangk.com/docs) · [Website](https://qidiangk.com) · [Live demo](https://smartcall.qidiangk.com) · [Compare editions](#editions) · [中文](README.md)
 
-<p align="center">
+<p>
   <img src="https://img.shields.io/badge/Java-21-blue" alt="Java 21" />
   <img src="https://img.shields.io/badge/Spring%20Boot-3.5.8-6db33f" alt="Spring Boot 3.5.8" />
   <img src="https://img.shields.io/badge/Asterisk-22-orange" alt="Asterisk 22" />
   <img src="https://img.shields.io/badge/LiveKit-Agents-00a6a6" alt="LiveKit Agents" />
-  <img src="https://img.shields.io/badge/AI-Contact%20Center-4f7cff" alt="AI Contact Center" />
-  <img src="https://img.shields.io/badge/SIP-Telephony-2ea44f" alt="SIP Telephony" />
-  <img src="https://img.shields.io/badge/Private-Deployment-6f42c1" alt="Private Deployment" />
-  <a href="LICENSE"><img src="https://img.shields.io/badge/License-Apache%202.0-blue" alt="Apache 2.0" /></a>
-  <img src="https://img.shields.io/badge/Author-mr.g-blue" alt="Author mr.g" />
+  <a href="LICENSE"><img src="https://img.shields.io/badge/License-Apache%202.0-blue" alt="Open source · Apache 2.0" /></a>
 </p>
 
----
+## What you can build with the open-source edition
 
-> **If SmartCall helps you, please give it a Star ⭐** — a Star is the most direct encouragement for ongoing maintenance and helps more developers who need an AI contact center find the project.
->
-> [Gitee](https://gitee.com/gdzWork/SmartCall) · [GitHub](https://github.com/g-mr/SmartCall) · [AtomGit](https://atomgit.com/ding1254646/SmartCall)
+For your first two calls, follow the [quick start](#quickstart). Register a SIP softphone as extension `1001`, dial `1000` to talk to the AI, then use the [outbound API](smart-demo/src/main/java/com/smart/demo/controller/OutboundCallController.java) to have it call you back. Neither test requires a public phone number.
 
-## Introduction
+- **Customer support.** Asterisk accepts SIP calls. Connect an order system or knowledge base through [tool calls](smart-voice-realtime/src/main/java/com/qidiangk/smart/voice/realtime/api/RealtimeCallExtensions.java). When a customer needs a human agent, use the [transfer API](smart-voice-realtime/src/main/java/com/qidiangk/smart/voice/realtime/api/RealtimeConversations.java) to route the call to an extension or queue.
+- **Appointment confirmations and follow-ups.** Your application can place individual calls with a custom greeting, prompt, and voice. Implement [RealtimeCallRecorder](smart-voice-realtime/src/main/java/com/qidiangk/smart/voice/realtime/record/RealtimeCallRecorder.java) to save text, audio, and playback status for each turn in your system.
+- **Real-time conversations.** Callers can interrupt the AI. SmartCall supports recovery from false interruptions and prompts after silence. You can also enable echo cancellation, target speaker extraction, and response pre-generation.
+- **Model selection.** Combine speech recognition (ASR), language models (LLMs), and speech synthesis (TTS) from different providers, including Model Studio, DeepSeek, Alibaba Cloud NLS, Doubao TTS, and OpenAI-compatible endpoints. See the [example configuration](smart-demo/src/main/java/com/smart/demo/config/DemoConfig.java) to switch models.
 
-**SmartCall** is an Apache-2.0 open-source AI customer service contact center system: Docker Compose brings up the full chain of Asterisk, LiveKit, the voice Agent, and the calling application with one command, and it answers AI calls once configured, with inbound and outbound calling, human transfer, and conversation recording hooks. The core is also an embeddable AI voice calling framework for Spring Boot. The repository contains four parts: the voice calling framework `smart-voice-realtime`, the Asterisk telephony integration `smart-voice-asterisk`, a Python voice Agent built on LiveKit Agents, and the ready-to-run calling application `smart-demo` with deployment scripts. SIP telephony, call control, real-time audio, and ASR / LLM / TTS live in one engineering stack, fitting customer service, phone inquiries, follow-up calls, notifications, and private deployment.
+<a id="ivr-editor" name="ivr-editor"></a>
 
-Two ways to use it: deploy it as a standalone contact center system — answers and dials calls once configured, with trunks and sessions managed through config files and APIs; or add the `smart-voice-realtime` dependency to an existing monolith or microservice and keep your business systems. The framework handles telephony, sessions, and model interaction so you can focus on conversation design, tools, and business logic.
+## Drag-and-drop IVR flow editor
 
-The open-source edition is a deploy-and-use contact center system in headless form: no web admin UI, managed through config files and APIs. The commercial edition adds the admin back office, a drag-and-drop IVR editor, outbound campaign tasks, and human agent workspaces on the same core; see the [comparison table](#open-source-vs-commercial) below.
+SmartCall Commercial Edition includes a **visual interactive voice response (IVR) editor**. Drag nodes for intent detection, HTTP requests, and agent transfers onto the canvas. Connect them to define what happens when a caller speaks or presses a key.
 
-Keywords: open-source AI contact center, AI contact center system, AI customer service, AI voice calling framework, SIP contact center, Asterisk, LiveKit, Java 21, Spring Boot 3, visual IVR, AI outbound, out-of-the-box, one-command deployment, private deployment, Apache-2.0.
+[![SmartCall drag-and-drop IVR editor showing intent detection, knowledge base lookup, and hangup branches](docs/images/ivr-flow-editor.webp)](docs/images/ivr-flow-editor.webp)
 
-## Why SmartCall
+For example, a support line can route calls based on the caller’s first sentence.
 
-- **Not a demo-only project**: SIP telephony, real-time voice, model adapters, tool calls, and human transfer live in one runnable path, so you can complete a real call by following the docs.
-- **Public benchmarks**: measured first-sentence response latency p50 777ms / p95 883ms, SIP setup around 10ms, and a 100-call 20 cps load test with zero failures — scripts are public and reproducible ([Benchmark](benchmark/README.md)).
-- **Fits an existing Spring Boot app**: add the `smart-voice-realtime` dependency and declare one session configuration Bean to bring AI voice calling into your business system without rebuilding the architecture.
-- **Out-of-the-box standalone contact center**: one Docker Compose command starts Asterisk, LiveKit, Redis, and the example app, with test extension `1001`, a greeting, and the call path preconfigured; fill in your model API keys and set the deployment machine's IP, and it answers and dials calls.
-- **Complete telephony path**: Asterisk handles call control, AudioSocket carries real-time audio, LiveKit handles agent room creation and dispatch, and ASR / LLM / TTS can be combined across providers, with custom adapters and OpenAI-compatible endpoints.
-- **Business can join the call**: tool calls, session variables, turn interceptors, recording hooks, and transfer APIs connect orders, tickets, knowledge bases, and human seats to the same call.
-- **Clear data boundary**: private deployment keeps recordings, transcripts, and customer data on your own servers or object storage.
+- **“Where is my order?”** Extract the order number from speech or collect it on the keypad. Connect your order API so the AI can look up the shipment and read back its status.
+- **“Can I speak to someone?”** Connect this branch directly to a transfer node that sends the caller to the support queue.
 
-## Capabilities
+If several flows need an order number, turn that step into a **reusable subflow**. In the open-source edition, you can build call flows in code with the call control and session APIs.
 
-- **Simple integration**: Spring Boot auto-configuration and one session configuration Bean for incoming calls.
-- **Natural conversations**: Streaming ASR → LLM → TTS, interruptions, false interruption recovery, and idle prompts, with optional echo cancellation and LLM / TTS pre-generation.
-- **Bystander protection**: Optional target speaker extraction automatically enrolls the caller's voiceprint during the call and responds only to the caller's voice, so bystander conversations trigger no interruptions or false recognition.
-- **Per-call customization**: Configure models, voices, instructions, and greetings independently for each call to suit customer service, inquiries, and follow-ups.
-- **Flexible models**: Combine Model Studio, DeepSeek, Alibaba Cloud NLS, Doubao TTS, and OpenAI-compatible LLM adapters across providers; add custom adapters or connect self-hosted services using compatible protocols.
-- **Inbound and outbound**: Answer, dial, and hang up calls; transfer to a queue or a specific destination, with optional AI conversation resumption afterward.
-- **Business extensions**: Connect orders, tickets, knowledge bases, and other business APIs through tools and turn interceptors so conversations can take action.
-- **Conversation records**: Receive turn text, audio, and interruption status through the recording interface for storage and further analysis.
-- **Flexible deployment**: Docker Compose scripts start the example and its dependencies with one command after setup; embed the framework in monoliths, microservices, or multiple instances.
+[Live demo](https://smartcall.qidiangk.com) · [Full-size flow editor](docs/images/ivr-flow-editor.webp)
 
-![SmartCall call records and outcomes](docs/images/call-records.webp)
+<details>
+<summary>View call records and transfers</summary>
 
-> Call records keep call type, number, agent, trunk, status, duration, and hangup side for review and troubleshooting.
+[![SmartCall Commercial Edition call records and transfers](docs/images/call-records.webp)](docs/images/call-records.webp)
 
-## Use cases
-
-- **Customer service**: inbound reception, inquiries, order lookup, after-sales, and complaint routing.
-- **AI outbound**: follow-ups, notifications, and appointment confirmation; the open-source edition provides a single-call outbound API, while campaign scheduling is in the commercial edition.
-- **Visual IVR**: route calls by keypad, intent, conditions, and business APIs (the drag-and-drop editor is in the commercial edition).
-- **Knowledge base QA**: connect product docs, policies, and business documents to agents.
-- **Human agents**: AI first, transfer complex calls, and keep recordings and records; agent workspaces are in the commercial edition.
-- **Private deployment**: finance, government, healthcare, education, and enterprise scenarios with data-boundary requirements.
-
-## Live demo
-
-- URL: https://smartcall.qidiangk.com
-- The login page is prefilled with a demo account; sign in to explore the commercial back office: agents, trunks, outbound tasks, call records, and agent configuration.
-- The open-source edition is used through phone calls, the outbound API, and session configuration Beans after deployment, with no admin UI.
-
-## Tech stack
-
-- **Backend framework**: Java 21, Spring Boot 3, Redis (optional, for cross-instance routing)
-- **Telephony and realtime audio**: Asterisk, SIP / RTP, AudioSocket, LiveKit, WebSocket
-- **AI pipeline**: ASR, LLM, TTS, target speaker extraction, echo cancellation
-- **Voice Agent**: Python 3.11+, LiveKit Agents, local ONNX inference (VAD, target speaker extraction)
-- **Deployment**: Docker Compose, monolith / microservices / multiple instances
-- **Frontend**: Vue 3 + Vite + TypeScript
-- **Persistence**：MyBatis-Flex + MySQL 
-
-## Performance benchmarks
-
-Measured results (2026-12-10, local Docker environment, public reproducible scripts):
-
-| Metric | Result |
-| --- | --- |
-| First-sentence response (SIP + ASR finalize + TTS first packet) | p50 **777ms** / p95 **883ms** |
-| SIP setup (INVITE→200) | around **10ms** |
-| Load test | 100 calls, 20 cps, max 30 concurrent, **zero failures** |
-
-Real phone tests show AI responses around 1 second. See [benchmark](benchmark/README.md) for the full report, reproduction scripts, and scope; production trunks, RTP loss, and high concurrency need separate validation.
-
-## Visual IVR (commercial edition)
-
-The commercial back office includes a drag-and-drop IVR editor built on the same call control and real-time session path as the open-source edition, keeping phone journeys maintainable:
-
-- Drag nodes, connect edges, and configure conditions and subflows.
-- Use playback, DTMF input, ASR, intent recognition, agent dialogue, HTTP calls, scripts, variables, SMS, human transfer, and hangup.
-- Call business APIs, knowledge bases, and AI agents so order lookup, progress checks, appointments, and follow-ups live in one call.
-- Resume the AI conversation after a human transfer when needed, while keeping records and recordings.
-- Fit customer service, after-sales, appointments, notifications, and follow-up journeys with multiple branches.
-
-![SmartCall visual IVR flow editor](docs/images/ivr-flow-editor.webp)
-
-> Drag nodes, conditions, and subflows into a maintainable phone journey.
+</details>
 
 ## Architecture
 
-![SmartCall architecture](docs/images/architecture.en.png)
+The repository includes a [Spring Boot calling application](smart-demo), [Asterisk integration](smart-voice-asterisk), [real-time session framework](smart-voice-realtime), [Python voice agent](smart-voice-agent), and [Docker Compose configuration](script/docker-compose.yml).
 
-SmartCall (Java) is the session authority in both execution modes, handling call control and business orchestration; each call picks one via `ExecutionMode`:
+![SmartCall Open Source Edition architecture](docs/images/architecture.en.png)
 
-- **PYTHON_AGENT · cascaded**: LiveKit only does room creation and agent dispatch signaling, not call audio. The Python Agent (built on LiveKit Agents) runs ASR → LLM → TTS and exchanges config / events / tools / PCM archives with Java over a single WSS control channel.
-- **JAVA_REALTIME · end-to-end duplex**: Java handles media in-process and connects to an end-to-end Realtime model, with no Python Agent or LiveKit.
+The Java 21 and Spring Boot 3.5.8 application handles call control and session management. Deployments with multiple instances can use Redis to route call commands. Asterisk streams audio directly to the selected runtime over AudioSocket (TCP, 8 kHz PCM). Each call selects one `ExecutionMode`.
 
-In both modes, call audio flows directly between Asterisk and the executor (Python Agent or Java media pipeline) over **AudioSocket (TCP · 8kHz PCM)**; Redis is optional for the framework's cross-instance routing.
+- **`PYTHON_AGENT` (default in the example)** uses LiveKit for room creation and agent dispatch. The Python agent runs ASR → LLM → TTS with LiveKit Agents and exchanges configuration, events, tool calls, and audio records with Java over WebSocket.
+- **`JAVA_REALTIME` (requires a model adapter)** streams audio directly between Java and a real-time speech model. Register a matching [RealtimeModelAdapter](smart-voice-realtime/src/main/java/com/qidiangk/smart/voice/realtime/model/RealtimeModelAdapter.java) to run without the Python agent or LiveKit.
+
+## Performance benchmarks
+
+The December 10, 2026 tests measured SIP signaling, ASR finalization, and the first TTS audio packet separately. These measurements do not establish end-to-end AI response time or concurrent AI call capacity.
+
+| Test | Result |
+| --- | --- |
+| [SIP signaling](benchmark/README.md) | 100 calls at 20 calls/s, peak concurrency 30, zero failures, about 10 ms from INVITE to 200 OK |
+| [ASR finalization](benchmark/ai/README.md) | p50 250 ms, p95 313 ms |
+| [First TTS audio packet](benchmark/ai/README.md) | p50 537 ms, p95 602 ms |
 
 <a id="quickstart" name="quickstart"></a>
 
-## Quick start
+## Open-source quick start
 
-### Start the example with one command
-
-The [`script`](script) directory provides Docker Compose configuration. Prepare **Java 21, Maven, Docker, and Docker Compose**, then follow these steps to build, start, and verify the example.
+The **2.1.1** example uses Model Studio for speech recognition and response generation, and Doubao for speech synthesis. Prepare Java 21, Maven 3.9+, Docker, Docker Compose, model credentials, and a SIP softphone to test incoming and outgoing calls. The first build may take 20–30 minutes.
 
 **1. Configure models and connections**
 
-Copy the environment template from the repository root:
+Clone the repository and copy the environment template.
 
 ```bash
+git clone https://github.com/g-mr/SmartCall.git
+cd SmartCall
 cp script/.env.example script/.env
 ```
 
@@ -165,7 +98,7 @@ Run from the repository root. The project's Jib plugin builds the Java image, an
 
 ```bash
 mvn -pl smart-demo -am clean package jib:dockerBuild -DskipTests
-docker build -t smart/smart-agent:2.1.1 ./smart-voice-agent
+docker build -t docker.qidiangk.com/voice/smart-agent:2.1.1 ./smart-voice-agent
 ```
 
 **3. Start services**
@@ -198,7 +131,9 @@ docker compose logs -f smart-agent
 
 See the [documentation](https://qidiangk.com/docs) for further usage and configuration.
 
-### Integrate into an existing application
+<a id="integration" name="integration"></a>
+
+## Integrate into an existing application
 
 Requirements: **Java 21 and Spring Boot 3.5.8**. Add the dependency, configure services, and declare one Bean.
 
@@ -216,7 +151,7 @@ Run `mvn -pl smart-voice-realtime -am install -DskipTests` from the repository r
 
 **2. Prepare services**
 
-Reuse the infrastructure above, replace the example application with your own, and follow the [documentation](https://qidiangk.com/docs) to configure telephony and Agent connections. The example uses Model Studio models. Set `DASHSCOPE_API_KEY` before starting the application, using a Beijing-region key with access to the selected models.
+Reuse the services above and replace the example application with your own. Configure Asterisk and LiveKit as shown in [application.yml](smart-demo/src/main/resources/application.yml), set `smart.realtime.telephone.enabled=true`, and point `realtime.agi` at your application. The example uses Model Studio models. Set `DASHSCOPE_API_KEY` before starting the application, using a Beijing-region key with access to the selected models.
 
 **3. Declare one Bean**
 
@@ -271,68 +206,59 @@ public class VoiceConfiguration {
 
 [`smart-demo`](smart-demo) provides [session configuration](smart-demo/src/main/java/com/smart/demo/config/DemoConfig.java) and [outbound API](smart-demo/src/main/java/com/smart/demo/controller/OutboundCallController.java) examples. Combine models, add custom adapters, and connect business services through tools and interceptors. See the [documentation](https://qidiangk.com/docs) for configuration, usage, model extensions, and cluster deployment.
 
+<a id="editions" name="editions"></a>
+
 ## Open source vs commercial
 
-| Area | Open source | Commercial Standard |
+**SmartCall Open Source Edition** is a good fit if you already have a business application and want to build your own call flows. For example, your scheduling system can call the outbound API the day before an appointment, have the AI confirm the time, and save the customer's response through a tool call.
+
+**SmartCall Commercial Edition** suits teams that need a complete web console. Supervisors can adjust IVR routing, set up agent groups, import follow-up lists, and configure calling hours and retries. After a campaign, they can filter call records by status and replay recordings.
+
+| Need | SmartCall Open Source Edition (this repository) | SmartCall Commercial Edition |
 | --- | --- | --- |
-| System form | One-command-deploy headless contact center system, config + API driven | The same core plus a web back office and workspaces |
-| Telephony | SIP / Asterisk, trunks managed in config files | Manage SIP trunks and inbound agents in the back office |
-| Visual IVR | Call control and real-time session APIs, orchestrate yourself | Drag-and-drop flow editor, nodes, and subflows |
-| Real-time voice | LiveKit engine and example code | Configure models, voices, and greetings in the agent workspace |
-| Knowledge | Extension hooks, bring your own source | MaxKB or custom HTTP knowledge sources |
-| Outbound | Single-call outbound API example | List import, scheduling, concurrency, and failed-call retry |
-| Human agents | Transfer API and Asterisk queue integration | Agent groups, queue strategy, browser answering and dialing |
-| Operations | Integrate your own record system | Call records, recordings, transcripts, and dashboards |
-| Permissions | Build your own | Tenants, organizations, users, and roles |
-| Delivery | Apache-2.0 source | Frontend, backend, and voice-service source with permanent updates |
+| Inbound calls | Configure SIP in Asterisk and select sessions in code | Manage trunks, numbers, and assigned AI agents in the console |
+| AI customer service | Set models, voices, prompts, and greetings per call | Configure conversation scripts, knowledge sources, and tools in the agent workspace |
+| Enterprise knowledge | Connect your search service through tool calls | Configure MaxKB or a custom HTTP knowledge source |
+| Interactive voice response (IVR) | Build flows with call control and session APIs | [Drag-and-drop editor](#ivr-editor) with keypad input, intent routing, HTTP requests, conditions, and subflows |
+| Outbound calls | Place one call per API request | Import lists, schedule campaigns, set concurrency limits, and retry failed calls |
+| Human agents | Transfer to a destination or Asterisk queue via API | Set up agent groups and queues, answer and dial in a browser |
+| Call review | Store turn text and audio through a recording hook | Search call records, replay recordings, and review transcripts and dashboards |
+| Team access | Integrate your own identity and permissions system | Manage tenants, organizations, users, and roles |
+| Source code | [Apache-2.0](LICENSE) | Frontend, backend, and related voice services with [lifetime source updates](https://qidiangk.com/pricing) |
 
 ## FAQ
 
-**What is SmartCall?**
+### Can I use my existing SIP trunk? Do I need a public number for testing?
 
-SmartCall is an Apache-2.0 open-source AI customer service contact center system (Java 21 + Spring Boot 3 + Asterisk + LiveKit): one-command Docker Compose deployment, answers AI calls once configured, with inbound and outbound calling, human transfer, and conversation records. The core is also an embeddable Spring Boot voice calling framework that integrates into existing Java applications as a dependency. The open-source edition has no web admin UI; the commercial edition adds the back office, drag-and-drop IVR, and outbound campaign tasks.
+Asterisk can connect to an existing SIP trunk. The [quick start](#quickstart) uses softphone extension `1001` for inbound and outbound tests without a public number. To call mobile or landline numbers, configure an outbound trunk and update the dial string in the example.
 
-**Can I use the open-source edition commercially?**
+### Where does a self-hosted deployment process audio and text?
 
-Yes. It is licensed under Apache-2.0, which permits commercial use, modification, and distribution as long as you follow the license and retain copyright and license notices. Ask your legal team to confirm compliance for your specific use.
+You can run the calling services on your own servers. The example sends audio or text to the cloud services it uses for recognition, language processing, and synthesis. To keep data on your network, configure locally accessible model services and local storage for recordings and transcripts.
 
-**Is SmartCall out of the box?**
+### Which edition combines AI customer service, human agents, and outbound campaigns?
 
-The infrastructure and example are: `docker compose up -d` starts every dependency with one command, and the test extension, greeting, and call path are preconfigured. Fill in your ASR / LLM / TTS keys and set the Asterisk external addresses to the deployment machine's IP; the first build takes about 20-30 minutes to complete the first call. To skip deployment, sign in to the live demo.
+**SmartCall Commercial Edition** is a complete, self-hosted AI call center system. Teams manage AI reception, IVR routing, human agents, outbound campaigns, and call records in one console. If you already have an agent desktop, the open-source transfer API can route calls to an existing extension or queue.
 
-**How does SmartCall compare with jambonz, pipecat, and LiveKit Agents?**
+### Do I need to buy Commercial Edition to use the open-source code in a business?
 
-SmartCall targets the Java / Spring Boot stack with a complete SIP / Asterisk telephony path and built-in business APIs for human transfer, tool calls, and turn interception — a fit for teams with existing Java systems. jambonz is a Node.js SIP application platform; pipecat and LiveKit Agents are Python voice agent frameworks — SmartCall's Agent layer is built on LiveKit Agents and adds SIP telephony, Java call control, and business orchestration on top.
+No. You can use, modify, and distribute the open-source edition under [Apache-2.0](LICENSE). Commercial modules such as the web console, visual IVR editor, and agent desktop have a separate license.
 
-**How does SmartCall compare with Chinese open-source contact centers like FreeAICC, FreeIPCC, and easycallcenter365?**
+### Where should I report problems?
 
-The main differences are the telephony core and the integration form: FreeIPCC, FreeAICC (derived from FreeIPCC), and easycallcenter365 are built on FreeSWITCH / OpenSIPS, and FreeIPCC / FreeAICC also cover multi-channel scenarios such as tickets and online chat. SmartCall is built on Asterisk + LiveKit with its Agent layer on LiveKit Agents; its core is also an embeddable Spring Boot framework that integrates into existing Java applications as a dependency, and it publishes reproducible SIP and first-sentence latency benchmarks. Choose by your team's stack (Asterisk vs FreeSWITCH), embedding needs, and private-deployment requirements; all projects evolve quickly, so refer to their repositories.
+Open an issue on [Gitee](https://gitee.com/gdzWork/SmartCall/issues) or [GitHub](https://github.com/g-mr/SmartCall/issues) with the version, environment, reproduction steps, and redacted logs, or [email the maintainer](mailto:ding931226@yeah.net).
 
-**What do I need to complete the first call?**
+## SmartCall Commercial Edition source code and partnerships
 
-Java 21, Maven, Docker, and Docker Compose, plus working ASR / LLM / TTS services and a SIP softphone for testing. Start the example with Quick start, register extension `1001`, and dial any number with at least two digits to enter the AI conversation.
+Explore AI agents, outbound campaigns, and call records in the [commercial demo](https://smartcall.qidiangk.com). For a deployment proposal and quote, share your use case, expected number of agents, peak concurrent calls, and current SIP setup. The purchase agreement specifies the modules, license terms, and update coverage.
 
-**Which models and voice services are supported?**
-
-Built-in adapters cover Model Studio, DeepSeek, Alibaba Cloud NLS, Doubao TTS, and OpenAI-compatible LLMs, and you can combine them across providers. Custom adapters and compatible self-hosted services are also supported.
-
-**Does the open-source edition have an admin UI?**
-
-The open-source edition is a headless system with no web admin UI: manage trunks and sessions through config files, dial and transfer through APIs, and answer calls right after deployment. The commercial edition provides the full back office: agent workspace, trunk management, outbound campaigns, call-record dashboards, and seat configuration — try the live demo first.
-
-**How do I choose between open source and commercial?**
-
-Validate trunks, models, and the business path with the open-source edition first. When you need the full back office, outbound campaigns, human seats, operational dashboards, and source updates, evaluate Commercial Standard. The two can be combined.
-
-**Where should I report problems?**
-
-Open an issue on [Gitee](https://gitee.com/gdzWork/SmartCall/issues) or [GitHub](https://github.com/g-mr/SmartCall/issues) with the version, environment, reproduction steps, and logs, or email [ding931226@yeah.net](mailto:ding931226@yeah.net).
+[Source delivery and updates](https://qidiangk.com/pricing) · [Request a quote](https://qidiangk.com/consult) · [Customer stories](https://qidiangk.com/cases) · [Channel partners](https://qidiangk.com/partners)
 
 ## Documentation and community
 
 - Website: [qidiangk.com](https://qidiangk.com/)
 - Documentation: [qidiangk.com/docs](https://qidiangk.com/docs)
-- Source: [GitHub](https://github.com/g-mr/SmartCall) · [Gitee](https://gitee.com/gdzWork/SmartCall) · [AtomGit](https://gitcode.com/ding1254646/SmartCall)
+- Source: [GitHub](https://github.com/g-mr/SmartCall) · [Gitee](https://gitee.com/gdzWork/SmartCall) · [AtomGit](https://atomgit.com/ding1254646/SmartCall)
 - Articles: [Source code and integration practices](https://blog.csdn.net/ding1254646)
 - Email: [ding931226@yeah.net](mailto:ding931226@yeah.net)
 
@@ -363,18 +289,4 @@ If SmartCall has been helpful, consider buying the author a coffee to support on
 
 ## License
 
-Licensed under [Apache License 2.0](LICENSE), which permits commercial use. Follow its terms and retain applicable copyright and license notices.
-
-## SmartCall Commercial Edition
-
-**Bring AI customer service into your business.** SmartCall Commercial Edition serves businesses seeking a complete AI contact center, with a full back office, agents, outbound campaigns, human seats, operational reports, source delivery, and permanent updates.
-
-Visit the website, try the live demo, or contact us to discuss purchasing the commercial edition and your business needs.
-
-**[Commercial source and delivery](https://qidiangk.com/pricing) · [Open source vs commercial](https://qidiangk.com/open-source) · [Customer stories](https://qidiangk.com/cases) · [Channel partners](https://qidiangk.com/partners) · [Try the live demo](https://smartcall.qidiangk.com)**
-
----
-
-<p align="center">
-  <strong>SmartCall — Empowering every call with AI</strong>
-</p>
+The open-source code in this repository is licensed under [Apache License 2.0](LICENSE), which permits commercial use. Follow its terms and retain applicable copyright and license notices.
